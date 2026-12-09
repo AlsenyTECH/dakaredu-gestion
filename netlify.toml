@@ -4,3 +4,7 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Adaptateur Next.js (déclaré explicitement : le déploiement par archive ne le détecte pas)
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
