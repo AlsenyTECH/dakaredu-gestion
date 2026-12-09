@@ -1,33 +1,27 @@
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
-import type { UserRole } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 
 export const SESSION_COOKIE_NAME = "dakaredu_session";
-const SESSION_DURATION_SECONDS = 60 * 60 * 12; // 12 heures (journée de travail)
+export const SESSION_DURATION_SECONDS = 60 * 60 * 8; // 8 heures
 
 export interface SessionUser {
   id: string;
-  email: string;
+  username: string;
   name: string;
-  role: UserRole;
+  mustChangePassword: boolean;
 }
 
 function getSecretKey(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
   if (!secret || secret.length < 16) {
-    throw new Error(
-      "AUTH_SECRET est manquant ou trop court (>= 16 caractères requis)."
-    );
+    throw new Error("AUTH_SECRET est manquant ou trop court (>= 16 caractères requis).");
   }
   return new TextEncoder().encode(secret);
 }
 
-export async function signSessionToken(user: SessionUser): Promise<string> {
-  return new SignJWT({
-    email: user.email,
-    name: user.name,
-    role: user.role,
-  })
+export async function signSessionToken(user: { id: string; sessionVersion: number }): Promise<string> {
+  return new SignJWT({ sv: user.sessionVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt()
@@ -35,48 +29,52 @@ export async function signSessionToken(user: SessionUser): Promise<string> {
     .sign(getSecretKey());
 }
 
-export async function verifySessionToken(
-  token: string
-): Promise<SessionUser | null> {
+/**
+ * Vérifie le jeton puis relit le compte en base : un compte désactivé, ou dont le mot de passe
+ * a changé (version de session différente), est déconnecté immédiatement.
+ */
+export async function resolveSessionFromToken(token: string): Promise<SessionUser | null> {
+  let sub: string;
+  let sv: number;
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
-    if (
-      typeof payload.sub !== "string" ||
-      typeof payload.email !== "string" ||
-      typeof payload.name !== "string" ||
-      typeof payload.role !== "string"
-    ) {
-      return null;
-    }
-    return {
-      id: payload.sub,
-      email: payload.email,
-      name: payload.name,
-      role: payload.role as UserRole,
-    };
+    if (typeof payload.sub !== "string" || typeof payload.sv !== "number") return null;
+    sub = payload.sub;
+    sv = payload.sv;
   } catch {
     return null;
   }
+  const user = await prisma.user.findUnique({ where: { id: sub } });
+  if (!user || !user.isActive || user.sessionVersion !== sv) return null;
+  return {
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    mustChangePassword: user.mustChangePassword,
+  };
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
-  return verifySessionToken(token);
+  return resolveSessionFromToken(token);
 }
 
-export async function requireSessionUser(
-  allowedRoles?: readonly UserRole[]
-): Promise<SessionUser> {
+export async function requireSessionUser(): Promise<SessionUser> {
   const user = await getSessionUser();
-  if (!user) {
-    throw new AuthError("Authentification requise.", 401);
-  }
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
-    throw new AuthError("Permissions insuffisantes pour cette action.", 403);
-  }
+  if (!user) throw new AuthError("Authentification requise.", 401);
   return user;
+}
+
+export function sessionCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_DURATION_SECONDS,
+  };
 }
 
 export class AuthError extends Error {

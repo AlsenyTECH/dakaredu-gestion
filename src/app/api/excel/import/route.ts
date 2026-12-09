@@ -8,7 +8,7 @@ import {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireSessionUser(["ADMIN", "COMPTABLE"]);
+    const user = await requireSessionUser();
     const schoolYear = await getActiveSchoolYear();
 
     const formData = await req.formData();

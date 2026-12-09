@@ -5,7 +5,7 @@ import { parseDakarEduSpreadsheet } from "@/lib/excel/import-dakaredu";
 
 export async function POST(req: Request) {
   try {
-    await requireSessionUser(["ADMIN", "COMPTABLE"]);
+    await requireSessionUser();
     const schoolYear = await getActiveSchoolYear();
 
     const formData = await req.formData();

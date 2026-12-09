@@ -8,12 +8,6 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-enum UserRole {
-  ADMIN
-  COMPTABLE
-  SECRETARIAT
-}
-
 enum SchoolSection {
   PRESCOLAIRE
   ELEMENTAIRE
@@ -67,6 +61,23 @@ enum PaymentStatus {
 enum ReceiptType {
   SCOLARITE
   TRANSPORT
+  AUTRE
+}
+
+/// Rubriques du bilan qui ne figurent pas dans la fiche Excel.
+enum AnnexRubric {
+  CANTINE
+  CAMP
+  UNIFORME
+  SCOLARITE_ANTERIEURE
+  FASCICULES_ARRIERES
+  UNIFORMES_ARRIERES
+  BEFEM_ARRIERES
+}
+
+enum ExpenseStatus {
+  VALIDE
+  ANNULE
 }
 
 enum ReceiptStatus {
@@ -75,18 +86,24 @@ enum ReceiptStatus {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  passwordHash String
-  role         UserRole @default(COMPTABLE)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                 String    @id @default(cuid())
+  username           String    @unique
+  name               String
+  passwordHash       String
+  isActive           Boolean   @default(true)
+  mustChangePassword Boolean   @default(true)
+  failedLoginCount   Int       @default(0)
+  lockedUntil        DateTime?
+  sessionVersion     Int       @default(0)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   payments          Payment[]  @relation("CashierPayments")
   cancelledPayments Payment[]  @relation("CancelledByPayments")
   auditLogs         AuditLog[]
+  expenses          Expense[]  @relation("ExpenseCreatedBy")
+  cancelledExpenses Expense[]  @relation("ExpenseCancelledBy")
 }
 
 model SchoolYear {
@@ -169,32 +186,33 @@ model Student {
 }
 
 model Enrollment {
-  id                      String           @id @default(cuid())
-  schoolYearId            String
-  studentId               String
-  classRoomId             String
-  orderNumber             Int?
-  entryMonthLabel         String?
-  registrationDate        DateTime?
-  isSocialCase            Boolean          @default(false)
-  socialCaseLabel         String?
-  customRegistrationFee   Int?
-  customMonthlyTuition    Int?
-  isFreeTuition           Boolean          @default(false)
-  transportZone           TransportZone    @default(AUCUN)
-  transportMonthlyFee     Int              @default(0)
-  legacyReceiptRaw        String?
-  legacyDatesRaw          String?
-  observations            String?
-  status                  EnrollmentStatus @default(ACTIF)
-  createdAt               DateTime         @default(now())
-  updatedAt               DateTime         @updatedAt
+  id                    String           @id @default(cuid())
+  schoolYearId          String
+  studentId             String
+  classRoomId           String
+  orderNumber           Int?
+  entryMonthLabel       String?
+  registrationDate      DateTime?
+  isSocialCase          Boolean          @default(false)
+  socialCaseLabel       String?
+  customRegistrationFee Int?
+  customMonthlyTuition  Int?
+  isFreeTuition         Boolean          @default(false)
+  transportZone         TransportZone    @default(AUCUN)
+  transportMonthlyFee   Int              @default(0)
+  legacyReceiptRaw      String?
+  legacyDatesRaw        String?
+  observations          String?
+  status                EnrollmentStatus @default(ACTIF)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   schoolYear   SchoolYear    @relation(fields: [schoolYearId], references: [id], onDelete: Cascade)
   student      Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
   classRoom    ClassRoom     @relation(fields: [classRoomId], references: [id])
   feeSchedules FeeSchedule[]
   receipts     Receipt[]
+  annexLines   AnnexLine[]
 
   @@unique([schoolYearId, studentId])
   @@index([schoolYearId, orderNumber])
@@ -204,7 +222,7 @@ model FeeSchedule {
   id              String      @id @default(cuid())
   enrollmentId    String
   category        FeeCategory
-  periodCode      String      // "FRAIS_GEN", "VACANCES", "2026-07", "2026-10" .. "2027-06"
+  periodCode      String // "FRAIS_GEN", "VACANCES", "2026-07", "2026-10" .. "2027-06"
   periodLabel     String
   sortOrder       Int
   expectedAmount  Int
@@ -229,6 +247,8 @@ model Payment {
   totalAmount    Int
   paymentMethod  PaymentMethod @default(ESPECES)
   externalRef    String?
+  chequeBank     String?
+  chequeIssuer   String?
   paymentDate    DateTime      @default(now())
   notes          String?
   idempotencyKey String?       @unique
@@ -243,6 +263,7 @@ model Payment {
   cashier     User?               @relation("CashierPayments", fields: [cashierId], references: [id], onDelete: SetNull)
   cancelledBy User?               @relation("CancelledByPayments", fields: [cancelledById], references: [id], onDelete: SetNull)
   allocations PaymentAllocation[]
+  annexLines  AnnexLine[]
   receipts    Receipt[]
 
   @@index([schoolYearId, paymentDate])
@@ -300,4 +321,47 @@ model AuditLog {
 
   @@index([createdAt])
   @@index([entityType, entityId])
+}
+
+/// Encaissement d'une rubrique annexe (uniforme, cantine, arriérés...) à montant libre.
+model AnnexLine {
+  id           String      @id @default(cuid())
+  paymentId    String
+  enrollmentId String
+  rubric       AnnexRubric
+  label        String
+  amount       Int
+
+  payment    Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([enrollmentId])
+}
+
+/// Dépense de caisse (« bons »), reprise dans le bilan du jour.
+model Expense {
+  id            String        @id @default(cuid())
+  expenseDate   DateTime
+  designation   String
+  amount        Int
+  observations  String?
+  status        ExpenseStatus @default(VALIDE)
+  createdById   String?
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String?
+  createdAt     DateTime      @default(now())
+
+  createdBy   User? @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  cancelledBy User? @relation("ExpenseCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+
+  @@index([expenseDate])
+}
+
+/// Paramètres simples (noms imprimés sur le bilan, etc.).
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

@@ -152,7 +152,7 @@ const createStudentSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireSessionUser(["ADMIN", "COMPTABLE", "SECRETARIAT"]);
+    const user = await requireSessionUser();
     const schoolYear = await getActiveSchoolYear();
     const body = await req.json();
 

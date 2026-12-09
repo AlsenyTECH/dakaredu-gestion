@@ -74,7 +74,7 @@ const updateSettingsSchema = z.discriminatedUnion("action", [
 
 export async function PATCH(req: Request) {
   try {
-    const user = await requireSessionUser(["ADMIN"]);
+    const user = await requireSessionUser();
     const schoolYear = await getActiveSchoolYear();
     const body = await req.json();
 

@@ -101,7 +101,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireSessionUser(["ADMIN", "COMPTABLE", "SECRETARIAT"]);
+    const user = await requireSessionUser();
     const { id } = await context.params;
     const body = await req.json();
 
