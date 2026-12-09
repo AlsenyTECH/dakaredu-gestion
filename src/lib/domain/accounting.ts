@@ -7,6 +7,8 @@ import type {
   ReceiptType,
 } from "@prisma/client";
 import {
+  ANNEX_RUBRIC_LABELS,
+  type AnnexRubricKey,
   COURS_VACANCES_PERIOD,
   FRAIS_GENERAUX_PERIOD,
   PAYMENT_METHOD_LABELS,
@@ -164,6 +166,9 @@ export interface CreatePaymentInput {
   notes?: string | null;
   idempotencyKey?: string | null;
   allocations: AllocationRequestItem[];
+  annexLines?: AnnexLineInput[];
+  chequeBank?: string | null;
+  chequeIssuer?: string | null;
 }
 
 export class AccountingError extends Error {
@@ -177,6 +182,41 @@ export class AccountingError extends Error {
 
 export function mapFeeCategoryToReceiptType(category: FeeCategory): ReceiptType {
   return category === "TRANSPORT" ? "TRANSPORT" : "SCOLARITE";
+}
+
+export interface AnnexLineInput {
+  enrollmentId: string;
+  rubric: AnnexRubricKey;
+  /** Libellé imprimé ; par défaut celui de la rubrique (ex. « UNIFORME »). */
+  label?: string | null;
+  amount: number;
+}
+
+type StudentBlock = {
+  matricule: string;
+  firstName: string;
+  lastName: string;
+  className: string;
+  birthDateText: string;
+  birthPlace: string;
+};
+
+function buildStudentBlock(enrollment: {
+  student: { matricule: string; firstName: string; lastName: string; birthDate: Date | null; birthPlace: string | null };
+  classRoom: { name: string };
+}): StudentBlock {
+  const s = enrollment.student;
+  const birthDateText = s.birthDate
+    ? `${formatDateFR(s.birthDate)}${s.birthPlace ? ` à ${s.birthPlace}` : ""}`
+    : s.birthPlace || "";
+  return {
+    matricule: s.matricule,
+    firstName: s.firstName,
+    lastName: s.lastName,
+    className: enrollment.classRoom.name,
+    birthDateText,
+    birthPlace: s.birthPlace ?? "",
+  };
 }
 
 export async function recordPaymentWithSeparatedReceipts(
@@ -193,7 +233,8 @@ export async function recordPaymentWithSeparatedReceipts(
     }
   }
 
-  if (!input.allocations.length) {
+  const annexInputs = input.annexLines ?? [];
+  if (!input.allocations.length && !annexInputs.length) {
     throw new AccountingError("Veuillez sélectionner au moins une prestation à régler.");
   }
 
@@ -204,6 +245,14 @@ export async function recordPaymentWithSeparatedReceipts(
       throw new AccountingError("Chaque montant versé doit être un entier positif en F CFA.");
     }
     mergedMap.set(item.feeScheduleId, (mergedMap.get(item.feeScheduleId) ?? 0) + item.amount);
+  }
+  for (const line of annexInputs) {
+    if (!Number.isInteger(line.amount) || line.amount <= 0) {
+      throw new AccountingError("Chaque montant versé doit être un entier positif en F CFA.");
+    }
+    if (!(line.rubric in ANNEX_RUBRIC_LABELS)) {
+      throw new AccountingError("Rubrique inconnue.");
+    }
   }
 
   const scheduleIds = Array.from(mergedMap.keys());
@@ -224,6 +273,20 @@ export async function recordPaymentWithSeparatedReceipts(
     throw new AccountingError("Certaines échéances sélectionnées sont introuvables.", 404);
   }
 
+  const annexEnrollmentIds = Array.from(new Set(annexInputs.map((l) => l.enrollmentId)));
+  const annexEnrollments = await tx.enrollment.findMany({
+    where: { id: { in: annexEnrollmentIds } },
+    include: { schoolYear: true, student: true, classRoom: true },
+  });
+  if (annexEnrollments.length !== annexEnrollmentIds.length) {
+    throw new AccountingError("Élève introuvable pour une prestation annexe.", 404);
+  }
+  for (const e of annexEnrollments) {
+    if (e.schoolYearId !== input.schoolYearId) {
+      throw new AccountingError("L'élève ne correspond pas à l'année scolaire active.");
+    }
+  }
+
   let totalAmount = 0;
   let primaryFamilyId: string | null = null;
 
@@ -240,7 +303,7 @@ export async function recordPaymentWithSeparatedReceipts(
     const remaining = sched.expectedAmount - sched.paidAmount;
     if (addAmount > remaining) {
       throw new AccountingError(
-        `Le montant saisi (${addAmount} F CFA) dépasse le reliquat (${remaining} F CFA) pour "${sched.periodLabel}".`
+        `Le montant saisi (${addAmount} F CFA) dépasse le reste à payer (${remaining} F CFA) pour "${sched.periodLabel}".`
       );
     }
     totalAmount += addAmount;
@@ -248,6 +311,7 @@ export async function recordPaymentWithSeparatedReceipts(
       primaryFamilyId = sched.enrollment.student.familyId;
     }
   }
+  for (const line of annexInputs) totalAmount += line.amount;
 
   const payment = await tx.payment.create({
     data: {
@@ -256,7 +320,9 @@ export async function recordPaymentWithSeparatedReceipts(
       cashierId: input.cashierId,
       totalAmount,
       paymentMethod: input.paymentMethod,
-      externalRef: input.externalRef || null,
+      externalRef: input.externalRef?.trim() || null,
+      chequeBank: input.paymentMethod === "CHEQUE" ? input.chequeBank?.trim() || null : null,
+      chequeIssuer: input.paymentMethod === "CHEQUE" ? input.chequeIssuer?.trim() || null : null,
       paymentDate: input.paymentDate,
       notes: input.notes || null,
       idempotencyKey: input.idempotencyKey || null,
@@ -264,12 +330,28 @@ export async function recordPaymentWithSeparatedReceipts(
     },
   });
 
-  // Mettre à jour chaque échéance et créer les allocations
+  // Mise à jour atomique : la ligne n'est modifiée que si le reste à payer le permet encore.
+  // Deux encaissements simultanés du même mois ne peuvent donc pas dépasser le montant dû.
   for (const sched of schedules) {
     const addAmount = mergedMap.get(sched.id)!;
-    const newPaid = sched.paidAmount + addAmount;
-    const newStatus = computeFeeStatus(sched.expectedAmount, newPaid, sched.status);
-
+    const updated = await tx.$queryRaw<{ paidAmount: number; expectedAmount: number }[]>`
+      UPDATE "FeeSchedule"
+      SET "paidAmount" = "paidAmount" + ${addAmount},
+          "lastPaymentDate" = ${input.paymentDate},
+          "updatedAt" = NOW()
+      WHERE "id" = ${sched.id} AND "paidAmount" + ${addAmount} <= "expectedAmount"
+      RETURNING "paidAmount", "expectedAmount"
+    `;
+    if (updated.length === 0) {
+      throw new AccountingError(
+        `"${sched.periodLabel}" vient d'être réglé par un autre encaissement. Rechargez la fiche de l'élève.`,
+        409
+      );
+    }
+    await tx.feeSchedule.update({
+      where: { id: sched.id },
+      data: { status: computeFeeStatus(updated[0].expectedAmount, updated[0].paidAmount, sched.status) },
+    });
     await tx.paymentAllocation.create({
       data: {
         paymentId: payment.id,
@@ -278,18 +360,24 @@ export async function recordPaymentWithSeparatedReceipts(
         effectiveDate: input.paymentDate,
       },
     });
-
-    await tx.feeSchedule.update({
-      where: { id: sched.id },
-      data: {
-        paidAmount: newPaid,
-        status: newStatus,
-        lastPaymentDate: input.paymentDate,
-      },
-    });
   }
 
-  // Regrouper par (enrollmentId, receiptType) pour générer des reçus SÉPARÉS Scolarité vs Transport
+  const createdAnnexLines = [];
+  for (const line of annexInputs) {
+    createdAnnexLines.push(
+      await tx.annexLine.create({
+        data: {
+          paymentId: payment.id,
+          enrollmentId: line.enrollmentId,
+          rubric: line.rubric,
+          label: line.label?.trim() || ANNEX_RUBRIC_LABELS[line.rubric],
+          amount: line.amount,
+        },
+      })
+    );
+  }
+
+  // Regrouper par (élève, type de reçu) : reçus SÉPARÉS Scolarité / Transport / Autre
   const groups = new Map<
     string,
     {
@@ -299,39 +387,57 @@ export async function recordPaymentWithSeparatedReceipts(
       paidTodayTotal: number;
     }
   >();
+  const groupFor = (enrollmentId: string, receiptType: ReceiptType) => {
+    const key = `${enrollmentId}:${receiptType}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { enrollmentId, receiptType, paidTodayBySchedule: new Map(), paidTodayTotal: 0 };
+      groups.set(key, g);
+    }
+    return g;
+  };
 
   for (const sched of schedules) {
-    const receiptType = mapFeeCategoryToReceiptType(sched.category);
-    const key = `${sched.enrollmentId}:${receiptType}`;
-    const existing = groups.get(key) ?? {
-      enrollmentId: sched.enrollmentId,
-      receiptType,
-      paidTodayBySchedule: new Map<string, number>(),
-      paidTodayTotal: 0,
-    };
+    const g = groupFor(sched.enrollmentId, mapFeeCategoryToReceiptType(sched.category));
     const amt = mergedMap.get(sched.id)!;
-    existing.paidTodayBySchedule.set(sched.id, amt);
-    existing.paidTodayTotal += amt;
-    groups.set(key, existing);
+    g.paidTodayBySchedule.set(sched.id, amt);
+    g.paidTodayTotal += amt;
   }
+  for (const line of createdAnnexLines) {
+    groupFor(line.enrollmentId, "AUTRE").paidTodayTotal += line.amount;
+  }
+
+  const enrollmentById = new Map<string, (typeof annexEnrollments)[number]>();
+  for (const s of schedules) enrollmentById.set(s.enrollmentId, s.enrollment);
+  for (const e of annexEnrollments) enrollmentById.set(e.id, e);
 
   const createdReceipts = [];
 
   for (const group of groups.values()) {
-    const enrollment = schedules.find((s) => s.enrollmentId === group.enrollmentId)!.enrollment;
+    const enrollment = enrollmentById.get(group.enrollmentId)!;
     const receiptNumber = await nextOfficialReceiptNumber(tx, input.paymentDate);
-    const verificationToken = crypto.randomBytes(8).toString("hex");
+    const verificationToken = crypto.randomBytes(12).toString("hex");
 
-    const studentBirthDateText = enrollment.student.birthDate
-      ? `${formatDateFR(enrollment.student.birthDate)}${
-          enrollment.student.birthPlace ? ` à ${enrollment.student.birthPlace}` : ""
-        }`
-      : enrollment.student.birthPlace || "Non renseignée";
+    const common = {
+      version: 1 as const,
+      receiptNumber,
+      schoolYearLabel: enrollment.schoolYear.label.replace("-", "/"),
+      issuedAtIso: input.paymentDate.toISOString(),
+      dateHeaderText: formatLongDateDakar(input.paymentDate),
+      student: buildStudentBlock(enrollment),
+      paymentMethodLabel: PAYMENT_METHOD_LABELS[input.paymentMethod],
+      externalRef: payment.externalRef,
+      chequeBank: payment.chequeBank,
+      chequeIssuer: payment.chequeIssuer,
+      cashierName: input.cashierName,
+      paidTodayAmount: group.paidTodayTotal,
+      verificationToken,
+    };
 
     let snapshot: ReceiptSnapshotData;
 
     if (group.receiptType === "SCOLARITE") {
-      // Option 2 : récupérer l'ensemble de l'échéancier Scolarité + Frais Généraux + Cours de vacances à jour
+      // Échéancier complet à jour : ce qui était déjà payé et ce qui est payé ce jour.
       const allStudentSchedules = await tx.feeSchedule.findMany({
         where: {
           enrollmentId: group.enrollmentId,
@@ -340,7 +446,6 @@ export async function recordPaymentWithSeparatedReceipts(
         orderBy: { sortOrder: "asc" },
       });
 
-      const julyLabel = enrollment.schoolYear.julyColumnLabel || "Juillet 2027";
       const scolariteRows: ScolariteSnapshotRow[] = [];
       let vacationCourseRow: ReceiptSnapshotData["vacationCourseRow"] = null;
       let cumulativeTotal = 0;
@@ -349,9 +454,10 @@ export async function recordPaymentWithSeparatedReceipts(
         const paidToday = group.paidTodayBySchedule.get(s.id) ?? 0;
 
         if (s.category === "COURS_VACANCES") {
-          if (s.paidAmount > 0 || paidToday > 0) {
+          if (s.paidAmount > 0) {
             vacationCourseRow = {
               amount: s.paidAmount,
+              previouslyPaidAmount: s.paidAmount - paidToday,
               paidTodayAmount: paidToday,
               dateLabel: s.lastPaymentDate ? formatDateSlashFR(s.lastPaymentDate) : "",
             };
@@ -360,15 +466,11 @@ export async function recordPaymentWithSeparatedReceipts(
           continue;
         }
 
-        const label =
-          s.periodCode === "2026-07"
-            ? `Scolarité ${julyLabel}`
-            : s.periodLabel;
-
         scolariteRows.push({
           periodCode: s.periodCode,
-          label,
+          label: s.periodLabel,
           cumulativePaidAmount: s.paidAmount,
+          previouslyPaidAmount: s.paidAmount - paidToday,
           paidTodayAmount: paidToday,
           dateLabel: s.displayDateNote
             ? s.displayDateNote
@@ -382,36 +484,15 @@ export async function recordPaymentWithSeparatedReceipts(
       }
 
       snapshot = {
-        version: 1,
-        receiptNumber,
+        ...common,
         receiptType: "SCOLARITE",
-        schoolYearLabel: enrollment.schoolYear.label.replace("-", "/"),
-        issuedAtIso: input.paymentDate.toISOString(),
-        dateHeaderText: formatLongDateDakar(input.paymentDate),
-        student: {
-          matricule: enrollment.student.matricule,
-          firstName: enrollment.student.firstName,
-          lastName: enrollment.student.lastName,
-          className: enrollment.classRoom.name,
-          birthDateText: studentBirthDateText,
-          birthPlace: enrollment.student.birthPlace ?? "",
-        },
-        paymentMethodLabel: PAYMENT_METHOD_LABELS[input.paymentMethod],
-        externalRef: input.externalRef,
-        cashierName: input.cashierName,
-        paidTodayAmount: group.paidTodayTotal,
         cumulativeTotalAmount: cumulativeTotal,
-        verificationToken,
         scolariteRows,
         vacationCourseRow,
       };
-    } else {
-      // Reçu séparé TRANSPORT
+    } else if (group.receiptType === "TRANSPORT") {
       const transportSchedules = schedules
-        .filter(
-          (s) =>
-            s.enrollmentId === group.enrollmentId && s.category === "TRANSPORT"
-        )
+        .filter((s) => s.enrollmentId === group.enrollmentId && s.category === "TRANSPORT")
         .sort((a, b) => a.sortOrder - b.sortOrder);
 
       const transportLines: TransportSnapshotLine[] = transportSchedules.map((s) => ({
@@ -422,28 +503,20 @@ export async function recordPaymentWithSeparatedReceipts(
       }));
 
       snapshot = {
-        version: 1,
-        receiptNumber,
+        ...common,
         receiptType: "TRANSPORT",
-        schoolYearLabel: enrollment.schoolYear.label.replace("-", "/"),
-        issuedAtIso: input.paymentDate.toISOString(),
-        dateHeaderText: formatLongDateDakar(input.paymentDate),
-        student: {
-          matricule: enrollment.student.matricule,
-          firstName: enrollment.student.firstName,
-          lastName: enrollment.student.lastName,
-          className: enrollment.classRoom.name,
-          birthDateText: studentBirthDateText,
-          birthPlace: enrollment.student.birthPlace ?? "",
-        },
-        paymentMethodLabel: PAYMENT_METHOD_LABELS[input.paymentMethod],
-        externalRef: input.externalRef,
-        cashierName: input.cashierName,
-        paidTodayAmount: group.paidTodayTotal,
         cumulativeTotalAmount: group.paidTodayTotal,
-        verificationToken,
         transportLines,
         transportZoneLabel: TRANSPORT_ZONE_INFO[enrollment.transportZone]?.shortLabel,
+      };
+    } else {
+      snapshot = {
+        ...common,
+        receiptType: "AUTRE",
+        cumulativeTotalAmount: group.paidTodayTotal,
+        otherLines: createdAnnexLines
+          .filter((l) => l.enrollmentId === group.enrollmentId)
+          .map((l) => ({ designation: l.label, amount: l.amount })),
       };
     }
 

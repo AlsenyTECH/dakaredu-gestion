@@ -2,6 +2,8 @@ export interface ScolariteSnapshotRow {
   periodCode: string;
   label: string;
   cumulativePaidAmount: number;
+  /** Montant déjà réglé avant ce reçu (= cumul − payé ce jour). */
+  previouslyPaidAmount: number;
   paidTodayAmount: number;
   dateLabel: string;
   isExempt: boolean;
@@ -17,7 +19,7 @@ export interface TransportSnapshotLine {
 export interface ReceiptSnapshotData {
   version: 1;
   receiptNumber: string;
-  receiptType: "SCOLARITE" | "TRANSPORT";
+  receiptType: "SCOLARITE" | "TRANSPORT" | "AUTRE";
   schoolYearLabel: string;
   issuedAtIso: string;
   dateHeaderText: string; // ex: "Dakar, le 8 Décembre 2026"
@@ -39,10 +41,15 @@ export interface ReceiptSnapshotData {
   scolariteRows?: ScolariteSnapshotRow[];
   vacationCourseRow?: {
     amount: number;
+    previouslyPaidAmount?: number;
     paidTodayAmount: number;
     dateLabel: string;
   } | null;
   // Rempli pour receiptType === "TRANSPORT"
   transportLines?: TransportSnapshotLine[];
   transportZoneLabel?: string;
+  // Rempli pour receiptType === "AUTRE" (uniforme, cantine, arriérés...)
+  otherLines?: { designation: string; amount: number }[];
+  chequeBank?: string | null;
+  chequeIssuer?: string | null;
 }

@@ -17,6 +17,8 @@ const createPaymentSchema = z.object({
   paymentDate: z.string().optional(),
   notes: z.string().max(500).optional().nullable(),
   idempotencyKey: z.string().max(100).optional().nullable(),
+  chequeBank: z.string().max(80).optional().nullable(),
+  chequeIssuer: z.string().max(120).optional().nullable(),
   allocations: z
     .array(
       z.object({
@@ -24,7 +26,26 @@ const createPaymentSchema = z.object({
         amount: z.number().int().positive("Le montant doit être supérieur à 0."),
       })
     )
-    .min(1, "Sélectionnez au moins un mois ou frais à encaisser."),
+    .max(60),
+  annexLines: z
+    .array(
+      z.object({
+        enrollmentId: z.string().min(1),
+        rubric: z.enum([
+          "CANTINE",
+          "CAMP",
+          "UNIFORME",
+          "SCOLARITE_ANTERIEURE",
+          "FASCICULES_ARRIERES",
+          "UNIFORMES_ARRIERES",
+          "BEFEM_ARRIERES",
+        ]),
+        label: z.string().max(80).optional().nullable(),
+        amount: z.number().int().positive("Le montant doit être supérieur à 0."),
+      })
+    )
+    .max(20)
+    .optional(),
 });
 
 export async function POST(req: Request) {
@@ -59,7 +80,10 @@ export async function POST(req: Request) {
         paymentDate,
         notes: d.notes,
         idempotencyKey: d.idempotencyKey,
+        chequeBank: d.chequeBank,
+        chequeIssuer: d.chequeIssuer,
         allocations: d.allocations,
+        annexLines: d.annexLines,
       })
     );
 

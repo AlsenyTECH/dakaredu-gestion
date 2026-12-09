@@ -39,8 +39,8 @@ export const TEN_MONTH_PERIODS: readonly MonthPeriodDefinition[] = [
     periodCode: "2026-07",
     excelHeader: "Juillet 2027",
     monthLabel: "Juillet 2027",
-    receiptTuitionLabel: "Scolarité Juillet 2027",
-    receiptTransportLabel: "TRANSPORT JUILLET 2027",
+    receiptTuitionLabel: "Scolarité Juillet 2026",
+    receiptTransportLabel: "TRANSPORT JUILLET 2026",
     shortLabel: "Juil.",
     sortOrder: 1,
   },
@@ -361,3 +361,16 @@ export function normalizeClassName(raw: string): {
 
   return { name: clean || "Classe non définie", section: "LYCEE", tierCode: "LYCEE_2NDE" };
 }
+
+/** Libellés imprimés (reçu « Autre » et bilan) des rubriques hors fiche Excel. */
+export const ANNEX_RUBRIC_LABELS = {
+  CANTINE: "CANTINE",
+  CAMP: "CAMP",
+  UNIFORME: "UNIFORME",
+  SCOLARITE_ANTERIEURE: "SCOLARITE 2025/2026",
+  FASCICULES_ARRIERES: "ARRIERES FASCICULES",
+  UNIFORMES_ARRIERES: "ARRIERES UNIFORMES",
+  BEFEM_ARRIERES: "INSCRIPTION BEFEM ARRIERES 2023-2024",
+} as const;
+
+export type AnnexRubricKey = keyof typeof ANNEX_RUBRIC_LABELS;
