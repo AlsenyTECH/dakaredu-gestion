@@ -1,27 +1,29 @@
-import type { Metadata } from "next";
-import { Public_Sans } from "next/font/google";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
-
-const publicSans = Public_Sans({
-  subsets: ["latin", "latin-ext"],
-  variable: "--font-public-sans",
-  display: "swap",
-});
+import "./print.css";
 
 export const metadata: Metadata = {
-  title: "DakarEDU Gestion",
-  description:
-    "Économat du Complexe académique DakarEDU : scolarité, transport et reçus officiels.",
+  title: { default: "Caisse DakarEDU", template: "%s · Caisse DakarEDU" },
+  description: "Caisse du Complexe académique DakarEDU : encaissements, reçus, bilan du jour.",
+  robots: { index: false, follow: false },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f6f4" },
+    { media: "(prefers-color-scheme: dark)", color: "#121418" },
+  ],
+};
+
+const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr" className={publicSans.variable}>
-      <body className="min-h-screen bg-slate-50 text-slate-900">{children}</body>
+    <html lang="fr" data-theme="light" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body>{children}</body>
     </html>
   );
 }

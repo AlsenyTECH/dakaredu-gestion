@@ -41,7 +41,7 @@ export async function GET(
               where: { payment: { status: "VALIDE" } },
               include: {
                 payment: {
-                  include: { receipts: true, cashier: true },
+                  include: { receipts: true, cashier: { select: { name: true } } },
                 },
               },
               orderBy: { effectiveDate: "asc" },
@@ -52,7 +52,7 @@ export async function GET(
           orderBy: { issuedAt: "desc" },
           include: {
             payment: {
-              include: { cashier: true },
+              include: { cashier: { select: { name: true } } },
             },
           },
         },
@@ -233,14 +233,34 @@ export async function PATCH(
         ? new Set(d.exemptScolaritePeriodCodes)
         : null;
 
+      // Les frais de scolarité ne sont recalculés que si un champ tarifaire est modifié :
+      // une inscription au transport ne doit pas toucher aux exonérations ni aux montants repris de la fiche.
+      const touchesTuition =
+        (d.classRoomId !== undefined && d.classRoomId !== existing.classRoomId) ||
+        d.isFreeTuition !== undefined ||
+        d.customRegistrationFee !== undefined ||
+        d.customMonthlyTuition !== undefined ||
+        d.exemptScolaritePeriodCodes !== undefined;
+      const touchesTransport =
+        d.transportZone !== undefined ||
+        d.transportMonthlyFee !== undefined ||
+        d.activeTransportPeriodCodes !== undefined;
+
       for (const sched of existing.feeSchedules) {
+        if ((sched.category === "FRAIS_GENERAUX" || sched.category === "SCOLARITE") && !touchesTuition) {
+          continue;
+        }
+        if (sched.category === "TRANSPORT" && !touchesTransport) {
+          continue;
+        }
         if (sched.category === "FRAIS_GENERAUX") {
-          const expected = nextIsFree
-            ? 0
-            : nextCustomReg ?? activeTier.registrationFee;
+          const isExempt =
+            nextIsFree ||
+            (exemptSet ? exemptSet.has(sched.periodCode) : sched.status === "EXONERE");
+          const expected = isExempt ? 0 : nextCustomReg ?? activeTier.registrationFee;
           const finalExpected = Math.max(sched.paidAmount, expected);
           const nextStatus =
-            exemptSet?.has(sched.periodCode) && sched.paidAmount === 0
+            isExempt && sched.paidAmount === 0
               ? "EXONERE"
               : computeFeeStatus(finalExpected, sched.paidAmount);
           await tx.feeSchedule.update({

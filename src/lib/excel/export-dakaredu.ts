@@ -1,7 +1,6 @@
 import ExcelJS from "exceljs";
 import { prisma } from "../prisma";
 import {
-  PAYMENT_METHOD_LABELS,
   SECTION_LABELS,
   TEN_MONTH_PERIODS,
   TRANSPORT_ZONE_INFO,

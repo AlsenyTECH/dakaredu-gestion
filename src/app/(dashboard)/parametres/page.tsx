@@ -1,45 +1,23 @@
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth/session";
-import { prisma } from "@/lib/prisma";
-import { getActiveSchoolYear } from "@/lib/domain/queries";
-import { ParametresClient } from "@/components/parametres-client";
+import type { Metadata } from "next";
+import { getNextReceiptSequence, getSettings } from "@/lib/domain/settings";
+import { SettingsForm } from "@/components/accounts/settings-form";
 
+export const metadata: Metadata = { title: "Paramètres" };
 export const dynamic = "force-dynamic";
 
-export default async function ParametresPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
-  if (user.role !== "ADMIN") redirect("/");
-
-  const schoolYear = await getActiveSchoolYear();
-
-  const [feeTiers, users] = await Promise.all([
-    prisma.feeTier.findMany({
-      where: { schoolYearId: schoolYear.id },
-      orderBy: { registrationFee: "asc" },
-    }),
-    prisma.user.findMany({
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        isActive: true,
-      },
-      orderBy: { createdAt: "asc" },
-    }),
-  ]);
-
+export default async function SettingsPage() {
+  const now = new Date();
+  const [settings, next] = await Promise.all([getSettings(), getNextReceiptSequence(now)]);
+  const prefix = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
   return (
-    <ParametresClient
-      schoolYear={{
-        id: schoolYear.id,
-        label: schoolYear.label,
-        julyColumnLabel: schoolYear.julyColumnLabel,
-      }}
-      feeTiers={feeTiers}
-      users={users}
-      currentUserId={user.id}
-    />
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1 className="h1">Paramètres</h1>
+          <p className="lead">Noms imprimés sur les bilans et numérotation des reçus.</p>
+        </div>
+      </header>
+      <SettingsForm settings={settings} nextSequence={next} prefix={prefix} />
+    </div>
   );
 }

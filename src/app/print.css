@@ -1,0 +1,516 @@
+/* ==========================================================================
+   Documents imprimables A4 (reçus, bilan) — reproduits d'après les modèles Word.
+   Toutes les positions sont en millimètres.
+   ========================================================================== */
+
+.a4-sheet {
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  background: #fff;
+  color: #000;
+  font-family: "Times New Roman", "Liberation Serif", Times, serif;
+  font-size: 12pt;
+  line-height: 1.15;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.a4-sheet * {
+  box-sizing: border-box;
+}
+.a4-sheet p {
+  margin: 0;
+}
+
+.a4-logo {
+  position: absolute;
+  left: 15.2mm;
+  top: 22.9mm;
+  width: 53.4mm;
+  height: 21.2mm;
+  object-fit: fill;
+}
+
+.a4-year {
+  position: absolute;
+  width: 55mm;
+  padding: 2mm 0 2mm 4mm;
+  border: 1.6mm solid #4f81bd;
+  outline: 0.3mm solid #fff;
+  outline-offset: -1.9mm;
+  font-weight: bold;
+  font-size: 12pt;
+  white-space: nowrap;
+}
+.a4-year--scol {
+  left: 153.6mm;
+  top: 33.6mm;
+}
+.a4-year--other {
+  left: 149mm;
+  top: 23.3mm;
+}
+
+.a4-date {
+  position: absolute;
+  font-style: italic;
+  white-space: nowrap;
+}
+.a4-date--scol {
+  left: 90.6mm;
+  top: 43.2mm;
+}
+.a4-date--other {
+  left: 115mm;
+  top: 92.6mm;
+}
+
+.a4-bar {
+  position: absolute;
+  left: 10.8mm;
+  top: 49.1mm;
+  width: 196.2mm;
+  height: 13.1mm;
+  background: #4f81bd;
+}
+.a4-bar-black {
+  position: absolute;
+  left: 5.1mm;
+  top: 0;
+  width: 163.2mm;
+  height: 11.2mm;
+  background: #000;
+  color: #fff;
+}
+.a4-objet {
+  position: absolute;
+  left: 2.7mm;
+  top: 3.1mm;
+  font-style: italic;
+  text-decoration: underline;
+  font-size: 16pt;
+}
+.a4-objet-colon {
+  position: absolute;
+  left: 17mm;
+  top: 3mm;
+  font-style: italic;
+  font-size: 16pt;
+}
+.a4-title {
+  position: absolute;
+  left: 35mm;
+  top: 1.6mm;
+  font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
+  font-weight: bold;
+  font-size: 20pt;
+  white-space: nowrap;
+}
+
+.a4-identity {
+  position: absolute;
+  left: 25mm;
+}
+.a4-identity p {
+  height: 9.75mm;
+}
+.a4-identity--scol {
+  top: 81.6mm;
+}
+.a4-identity--other {
+  top: 79.9mm;
+}
+
+.a4-number {
+  position: absolute;
+  white-space: nowrap;
+}
+.a4-number--scol {
+  left: 141.9mm;
+  top: 83mm;
+}
+.a4-number--other {
+  left: 142.7mm;
+  top: 81mm;
+}
+
+.a4-table {
+  position: absolute;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.a4-table th,
+.a4-table td {
+  border: 0.2mm solid #000;
+  padding: 0 1.8mm;
+  height: 5.05mm;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  font-weight: normal;
+  text-align: left;
+}
+.a4-table .a4-head th {
+  height: 9.6mm;
+  font-weight: bold;
+  text-align: center;
+  vertical-align: top;
+  padding-top: 0.4mm;
+}
+.a4-table--scol .a4-head th {
+  white-space: normal;
+  line-height: 1.05;
+}
+.a4-table--scol {
+  left: 25mm;
+  top: 126.1mm;
+  width: 149.4mm;
+}
+.a4-table--simple {
+  left: 25.4mm;
+  top: 135.5mm;
+  width: 171.4mm;
+}
+.a4-total td {
+  font-weight: bold;
+}
+.a4-center {
+  text-align: center !important;
+}
+/* Ce qui est payé ce jour : en gras, sur fond gris, encadré d'un trait épais. */
+.a4-today td {
+  font-weight: bold;
+}
+.a4-today .a4-today-cell,
+.a4-total .a4-today-cell {
+  background: #e6e6e6;
+  border: 0.6mm solid #000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.a4-table tfoot td {
+  border: none;
+  padding-top: 1.6mm;
+  font-style: italic;
+}
+
+.a4-paid-by {
+  position: absolute;
+  font-size: 10pt;
+  white-space: nowrap;
+}
+.a4-paid-by--scol {
+  left: 25mm;
+  top: 214.2mm;
+}
+.a4-paid-by--other {
+  left: 25.4mm;
+  top: 180mm;
+}
+
+.a4-bank {
+  position: absolute;
+}
+.a4-bank--scol {
+  left: 25mm;
+  top: 223.4mm;
+  width: 177mm;
+}
+.a4-bank--other {
+  left: 25.4mm;
+  top: 192.1mm;
+  width: 172.3mm;
+}
+.a4-bank-label {
+  margin-bottom: 4mm !important;
+}
+.a4-underline {
+  text-decoration: underline;
+}
+.a4-table--bank {
+  position: static;
+  width: 100%;
+}
+
+.a4-compta {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #4472c4;
+  border: 0.3mm solid #2f528f;
+  color: #fff;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.a4-compta--scol {
+  left: 108.4mm;
+  top: 253.1mm;
+  width: 68.9mm;
+  height: 18.3mm;
+}
+.a4-compta--other {
+  left: 127mm;
+  top: 232mm;
+  width: 68.6mm;
+  height: 19mm;
+}
+
+.a4-qr {
+  position: absolute;
+  left: 25mm;
+  top: 252mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6mm;
+  font-family: Arial, "Liberation Sans", sans-serif;
+  font-size: 6.5pt;
+  color: #333;
+}
+.a4-qr img {
+  width: 17mm;
+  height: 17mm;
+}
+
+.a4-cancelled {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-24deg);
+  border: 1.6mm solid rgba(180, 0, 0, 0.45);
+  color: rgba(180, 0, 0, 0.45);
+  font-family: Arial, sans-serif;
+  font-weight: bold;
+  font-size: 64pt;
+  letter-spacing: 6mm;
+  padding: 4mm 10mm;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* ---------- Écran : la feuille est présentée comme une page ---------- */
+.a4-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8mm;
+}
+.a4-stage .a4-sheet,
+.a4-stage .a4-page {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+/* ---------- Impression ---------- */
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-root {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .a4-stage {
+    display: block;
+  }
+  .a4-stage .a4-sheet,
+  .a4-stage .a4-page {
+    box-shadow: none;
+    break-after: page;
+  }
+  .a4-stage > :last-child {
+    break-after: auto;
+  }
+  .a4-sheet {
+    height: 296.8mm;
+  }
+  .bl-page2 {
+    height: auto;
+    min-height: 0;
+  }
+}
+
+/* ---------- Bilan du jour (d'après BILAN.docx) ---------- */
+.bl-page {
+  font-size: 11pt;
+}
+.bl-logo {
+  position: absolute;
+  left: 15.5mm;
+  top: 22.5mm;
+  width: 52mm;
+  height: auto;
+}
+.bl-year {
+  position: absolute;
+  left: 148mm;
+  top: 25.5mm;
+  width: 55mm;
+  padding: 2.2mm 2mm;
+  border: 1.4mm solid #4472c4;
+  border-width: 0.9mm;
+  font-weight: bold;
+  font-size: 10pt;
+  text-align: center;
+}
+.bl-title {
+  position: absolute;
+  left: 72mm;
+  top: 44.5mm;
+  width: 131mm;
+  height: 12mm;
+  border: 0.9mm solid #4472c4;
+  display: flex;
+  align-items: center;
+  gap: 12mm;
+  padding-left: 3mm;
+  font-weight: bold;
+  font-size: 14pt;
+}
+.bl-body {
+  position: absolute;
+  left: 10mm;
+  top: 63.5mm;
+  width: 196mm;
+}
+.bl-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-bottom: 4mm;
+}
+.bl-table td {
+  border: 0.25mm solid #000;
+  padding: 0 1mm;
+  height: 5.4mm;
+  vertical-align: middle;
+}
+.bl-head {
+  text-align: center;
+  font-weight: bold;
+  font-size: 9pt;
+  height: 4.2mm !important;
+}
+.bl-head-small {
+  font-size: 7.5pt;
+}
+.bl-label {
+  font-size: 9pt;
+}
+.bl-small {
+  font-size: 6.5pt;
+  font-weight: bold;
+  vertical-align: top !important;
+}
+.bl-strong {
+  font-size: 8.5pt;
+  font-weight: bold;
+}
+.bl-d {
+  font-size: 8.5pt;
+}
+.bl-val {
+  font-weight: bold;
+  font-size: 10pt;
+}
+.bl-val-plain {
+  font-size: 9pt;
+}
+.bl-val-big {
+  font-weight: bold;
+  font-size: 12pt;
+}
+.bl-e {
+  font-size: 9.5pt;
+}
+td.bl-val-big.bl-e {
+  font-size: 14pt;
+}
+.bl-especes {
+  margin: 3mm 3mm 0 12mm;
+  border: 0.25mm solid #000;
+  padding: 1.6mm 2mm;
+  font-weight: bold;
+  font-size: 9.5pt;
+}
+.bl-resume {
+  display: flex;
+  align-items: center;
+  margin-top: 8mm;
+  margin-left: 14mm;
+  gap: 4mm;
+}
+.bl-resume-label {
+  width: 22mm;
+  text-align: center;
+  font-weight: bold;
+  font-size: 8.5pt;
+}
+.bl-resume-box {
+  width: 117mm;
+  border: 0.25mm solid #000;
+  padding: 2mm 1.6mm 4mm;
+  font-weight: bold;
+  font-size: 13.5pt;
+}
+.bl-page2 {
+  padding: 24mm 15mm 0 23mm;
+}
+.bl-p2-title {
+  text-align: center;
+  font-weight: bold;
+  font-size: 8.5pt;
+  margin: 0 0 4mm !important;
+}
+.bl-grid {
+  width: 171mm;
+  border-collapse: collapse;
+  font-size: 8pt;
+  margin-bottom: 5mm;
+}
+.bl-grid-cheques {
+  width: 174mm;
+}
+.bl-grid td {
+  border: 0.25mm solid #000;
+  padding: 0 1mm;
+  height: 4.15mm;
+}
+.bl-grid td:nth-child(2) {
+  width: auto;
+}
+.bl-num {
+  text-align: left;
+}
+.bl-total {
+  font-weight: bold;
+  font-size: 10pt;
+}
+.bl-total-num {
+  font-weight: bold;
+}
+.bl-sign {
+  display: flex;
+  justify-content: space-between;
+  padding: 6mm 12mm 0 4mm;
+  font-size: 8pt;
+}
+.bl-sign p + p {
+  margin-top: 9mm !important;
+}
+.bl-sign > div:last-child {
+  text-align: left;
+  width: 30mm;
+}
+.bl-page2 {
+  height: auto;
+  min-height: 297mm;
+}

@@ -1,104 +1,164 @@
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth/session";
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getActiveSchoolYear } from "@/lib/domain/queries";
-import { ElevesClient } from "@/components/eleves-client";
+import { TEN_MONTH_PERIODS } from "@/lib/domain/constants";
+import { formatAmountPlain } from "@/lib/domain/formatters";
 
+export const metadata: Metadata = { title: "Élèves" };
 export const dynamic = "force-dynamic";
 
-export default async function ElevesPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
-
+export default async function StudentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; classe?: string; impayes?: string }>;
+}) {
+  const sp = await searchParams;
   const schoolYear = await getActiveSchoolYear();
+  const q = (sp.q ?? "").trim();
+  const classe = (sp.classe ?? "").trim();
+  const impayes = TEN_MONTH_PERIODS.some((p) => p.periodCode === sp.impayes) ? sp.impayes! : "";
 
-  const [classRooms, enrollments] = await Promise.all([
-    prisma.classRoom.findMany({
-      where: { schoolYearId: schoolYear.id },
-      include: { feeTier: true },
-      orderBy: { sortOrder: "asc" },
-    }),
-    prisma.enrollment.findMany({
-      where: { schoolYearId: schoolYear.id },
-      include: {
-        student: { include: { family: true } },
-        classRoom: true,
-        feeSchedules: { orderBy: { sortOrder: "asc" } },
-      },
-      orderBy: [{ orderNumber: "asc" }, { student: { lastName: "asc" } }],
-    }),
-  ]);
-
-  const serializedEnrollments = enrollments.map((e) => {
-    const scolariteTotalPaid = e.feeSchedules
-      .filter((s) => s.category === "FRAIS_GENERAUX" || s.category === "SCOLARITE")
-      .reduce((acc, s) => acc + s.paidAmount, 0);
-    const scolariteTotalExpected = e.feeSchedules
-      .filter(
-        (s) =>
-          (s.category === "FRAIS_GENERAUX" || s.category === "SCOLARITE") &&
-          s.status !== "EXONERE" &&
-          s.status !== "NON_APPLICABLE"
-      )
-      .reduce((acc, s) => acc + s.expectedAmount, 0);
-
-    const transportTotalPaid = e.feeSchedules
-      .filter((s) => s.category === "TRANSPORT")
-      .reduce((acc, s) => acc + s.paidAmount, 0);
-    const transportTotalExpected = e.feeSchedules
-      .filter(
-        (s) =>
-          s.category === "TRANSPORT" &&
-          s.status !== "EXONERE" &&
-          s.status !== "NON_APPLICABLE"
-      )
-      .reduce((acc, s) => acc + s.expectedAmount, 0);
-
-    return {
-      id: e.id,
-      orderNumber: e.orderNumber,
-      matricule: e.student.matricule,
-      firstName: e.student.firstName,
-      lastName: e.student.lastName,
-      className: e.classRoom.name,
-      classRoomId: e.classRoomId,
-      section: e.classRoom.section,
-      isSocialCase: e.isSocialCase,
-      socialCaseLabel: e.socialCaseLabel,
-      transportZone: e.transportZone,
-      scolariteTotalPaid,
-      scolariteTotalExpected,
-      scolariteBalance: Math.max(0, scolariteTotalExpected - scolariteTotalPaid),
-      transportTotalPaid,
-      transportTotalExpected,
-      transportBalance: Math.max(0, transportTotalExpected - transportTotalPaid),
-      schedulesByCode: Object.fromEntries(
-        e.feeSchedules
-          .filter((s) => s.category === "FRAIS_GENERAUX" || s.category === "SCOLARITE")
-          .map((s) => [
-            s.periodCode,
-            {
-              paidAmount: s.paidAmount,
-              expectedAmount: s.expectedAmount,
-              status: s.status,
-            },
-          ])
-      ),
-    };
+  const classes = await prisma.classRoom.findMany({
+    where: { schoolYearId: schoolYear.id },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { name: true },
   });
 
+  const where: Prisma.EnrollmentWhereInput = { schoolYearId: schoolYear.id };
+  const and: Prisma.EnrollmentWhereInput[] = [];
+  if (classe) and.push({ classRoom: { name: classe } });
+  if (impayes)
+    and.push({
+      feeSchedules: {
+        some: { category: "SCOLARITE", periodCode: impayes, status: { in: ["NON_PAYE", "PARTIEL"] } },
+      },
+    });
+  for (const w of q.split(/\s+/).filter(Boolean)) {
+    and.push({
+      OR: [
+        { student: { firstName: { contains: w, mode: "insensitive" } } },
+        { student: { lastName: { contains: w, mode: "insensitive" } } },
+      ],
+    });
+  }
+  if (and.length) where.AND = and;
+
+  const rows = await prisma.enrollment.findMany({
+    where,
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      transportZone: true,
+      student: { select: { firstName: true, lastName: true } },
+      classRoom: { select: { name: true } },
+      feeSchedules: {
+        select: { category: true, expectedAmount: true, paidAmount: true, status: true },
+      },
+    },
+    orderBy: [{ orderNumber: "asc" }, { student: { lastName: "asc" } }],
+  });
+
+  const impayesLabel = TEN_MONTH_PERIODS.find((p) => p.periodCode === impayes)?.receiptTuitionLabel;
+
   return (
-    <ElevesClient
-      schoolYearLabel={schoolYear.label}
-      julyLabel={schoolYear.julyColumnLabel}
-      classRooms={classRooms.map((c) => ({
-        id: c.id,
-        name: c.name,
-        section: c.section,
-        registrationFee: c.feeTier.registrationFee,
-        monthlyTuition: c.feeTier.monthlyTuition,
-      }))}
-      initialEnrollments={serializedEnrollments}
-    />
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1 className="h1">Élèves</h1>
+          <p className="lead">
+            {impayesLabel ? `${impayesLabel} non soldée` : `${rows.length} élève${rows.length > 1 ? "s" : ""} inscrits cette année`}
+          </p>
+        </div>
+        <div className="actions">
+          <Link className="btn" href="/eleves/nouveau">
+            Ajouter un élève
+          </Link>
+        </div>
+      </header>
+
+      <form style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr) auto", gap: "0.75rem", alignItems: "end", marginBottom: "1.25rem" }}>
+        <label className="field">
+          <span>Nom ou prénom</span>
+          <input className="input" type="search" name="q" defaultValue={q} />
+        </label>
+        <label className="field">
+          <span>Classe</span>
+          <select className="select" name="classe" defaultValue={classe}>
+            <option value="">Toutes les classes</option>
+            {classes.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {impayes && <input type="hidden" name="impayes" value={impayes} />}
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <button className="btn btn-primary" type="submit">
+            Rechercher
+          </button>
+          {(q || classe || impayes) && (
+            <Link className="btn btn-quiet" href="/eleves">
+              Effacer
+            </Link>
+          )}
+        </div>
+      </form>
+
+      {rows.length === 0 ? (
+        <div className="panel empty">Aucun élève ne correspond à cette recherche.</div>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th className="r">N°</th>
+                <th>Élève</th>
+                <th>Classe</th>
+                <th className="r">Mois réglés</th>
+                <th className="r">Reste scolarité</th>
+                <th>Transport</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((e) => {
+                const tuition = e.feeSchedules.filter((s) => s.category === "SCOLARITE");
+                const counted = tuition.filter((s) => s.status !== "EXONERE" && s.status !== "NON_APPLICABLE");
+                const settled = counted.filter((s) => s.status === "SOLDE").length;
+                const rest = e.feeSchedules
+                  .filter((s) => s.category === "SCOLARITE" || s.category === "FRAIS_GENERAUX")
+                  .reduce((sum, s) => sum + Math.max(0, s.expectedAmount - s.paidAmount), 0);
+                return (
+                  <tr key={e.id}>
+                    <td className="r num muted">{e.orderNumber ?? ""}</td>
+                    <td>
+                      <Link className="row-link" href={`/eleves/${e.id}`}>
+                        {e.student.firstName} {e.student.lastName}
+                      </Link>
+                      {e.status !== "ACTIF" && <span className="st st-neutral" style={{ marginLeft: "0.5rem" }}>{e.status === "ABANDON" ? "Abandon" : "Parti"}</span>}
+                    </td>
+                    <td>{e.classRoom.name}</td>
+                    <td className="r num">
+                      {settled}/{counted.length}
+                    </td>
+                    <td className="r num">{rest > 0 ? formatAmountPlain(rest) : <span className="muted">0</span>}</td>
+                    <td>{e.transportZone !== "AUCUN" ? <span className="st st-accent">Abonné</span> : ""}</td>
+                    <td className="r">
+                      <Link className="btn btn-sm" href={`/caisse?eleve=${e.id}`}>
+                        Encaisser
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

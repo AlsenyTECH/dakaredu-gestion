@@ -1,56 +1,91 @@
-import { notFound, redirect } from "next/navigation";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
 import QRCode from "qrcode";
-import { getSessionUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import type { ReceiptSnapshotData } from "@/lib/receipts/types";
-import { ReceiptViewerClient } from "@/components/receipt-viewer-client";
+import { ReceiptSheet } from "@/components/print/receipt-sheet";
+import { ReceiptActions } from "@/components/receipts/receipt-actions";
+import { formatDateFR } from "@/lib/domain/formatters";
 
+export const metadata: Metadata = { title: "Reçu" };
 export const dynamic = "force-dynamic";
 
-export default async function ReceiptDetailPage({
+export default async function ReceiptPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ imprimer?: string }>;
 }) {
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
-
   const { id } = await params;
+  const { imprimer } = await searchParams;
 
   const receipt = await prisma.receipt.findUnique({
     where: { id },
     include: {
       payment: {
         include: {
-          cashier: { select: { name: true } },
+          receipts: { select: { id: true, receiptNumber: true } },
           cancelledBy: { select: { name: true } },
         },
       },
     },
   });
-
-  if (!receipt) {
-    notFound();
-  }
+  if (!receipt) notFound();
 
   const snapshot = receipt.snapshotData as unknown as ReceiptSnapshotData;
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  const verifyUrl = `${baseUrl.replace(/\/$/, "")}/verifier/${snapshot.verificationToken}`;
-  const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
-    margin: 1,
-    width: 140,
-    color: { dark: "#0f172a", light: "#ffffff" },
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const qrDataUrl = await QRCode.toDataURL(`${baseUrl}/verifier/${receipt.verificationToken}`, {
+    margin: 0,
+    width: 160,
+    errorCorrectionLevel: "M",
   });
+  const cancelled = receipt.status === "ANNULE";
+  const siblings = receipt.payment.receipts.filter((r) => r.id !== receipt.id);
 
   return (
-    <ReceiptViewerClient
-      receiptId={receipt.id}
-      paymentId={receipt.paymentId}
-      snapshot={snapshot}
-      qrDataUrl={qrDataUrl}
-      isCancelled={receipt.status === "ANNULE"}
-      cancelReason={receipt.payment.cancelReason}
-      isAdmin={user.role === "ADMIN"}
-    />
+    <div className="page" style={{ maxWidth: "none" }}>
+      <header className="page-head no-print">
+        <div>
+          <p className="small" style={{ margin: 0 }}>
+            <Link className="link" href="/recus">
+              Reçus
+            </Link>
+          </p>
+          <h1 className="h1 num">Reçu n° {receipt.receiptNumber}</h1>
+          {cancelled ? (
+            <p className="lead">
+              <span className="st st-danger">Annulé</span> le {formatDateFR(receipt.payment.cancelledAt)}
+              {receipt.payment.cancelledBy ? ` par ${receipt.payment.cancelledBy.name}` : ""} — motif :{" "}
+              {receipt.payment.cancelReason}
+            </p>
+          ) : (
+            siblings.length > 0 && (
+              <p className="lead">
+                Même paiement :{" "}
+                {siblings.map((s, i) => (
+                  <span key={s.id}>
+                    {i > 0 && ", "}
+                    <Link className="link num" href={`/recus/${s.id}`}>
+                      n° {s.receiptNumber}
+                    </Link>
+                  </span>
+                ))}
+              </p>
+            )
+          )}
+        </div>
+        <ReceiptActions
+          paymentId={receipt.paymentId}
+          cancelled={cancelled}
+          autoPrint={imprimer === "1"}
+          receiptCount={receipt.payment.receipts.length}
+        />
+      </header>
+      <div className="a4-stage print-root">
+        <ReceiptSheet snapshot={snapshot} qrDataUrl={qrDataUrl} isCancelled={cancelled} />
+      </div>
+    </div>
   );
 }

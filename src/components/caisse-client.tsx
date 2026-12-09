@@ -1,687 +1,513 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  Search,
-  CheckCircle2,
-  Printer,
-  FileDown,
-  MessageCircle,
-  AlertCircle,
-} from "lucide-react";
-import { formatCFA, formatDateFR } from "@/lib/domain/formatters";
-import {
-  PAYMENT_METHOD_LABELS,
-  TRANSPORT_ZONE_INFO,
-} from "@/lib/domain/constants";
+import { useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { api } from "@/lib/client/api";
+import { formatAmountPlain } from "@/lib/domain/formatters";
+import { StudentSearch, type SearchableStudent } from "./student-search";
 
-interface ScheduleItem {
+export interface CaisseSchedule {
   id: string;
   category: "FRAIS_GENERAUX" | "COURS_VACANCES" | "SCOLARITE" | "TRANSPORT";
   periodCode: string;
-  periodLabel: string;
-  expectedAmount: number;
-  paidAmount: number;
+  label: string;
+  expected: number;
+  paid: number;
   status: string;
-  lastPaymentDate: string | null;
 }
 
-interface EnrollmentOption {
-  id: string;
-  orderNumber: number | null;
-  isSocialCase: boolean;
-  socialCaseLabel: string | null;
-  transportZone: keyof typeof TRANSPORT_ZONE_INFO;
-  transportMonthlyFee: number;
-  student: {
-    id: string;
-    matricule: string;
-    firstName: string;
-    lastName: string;
-    birthDate: string | null;
-    birthPlace: string | null;
-    parentPhone: string | null;
-  };
-  classRoom: {
-    id: string;
-    name: string;
-    section: string;
-  };
-  feeSchedules: ScheduleItem[];
+export interface CaisseStudent extends SearchableStudent {
+  birthDate: string | null;
+  hasTransport: boolean;
+  schedules: CaisseSchedule[];
 }
 
-interface CreatedReceiptSummary {
+type Method = "ESPECES" | "ORANGE_MONEY" | "WAVE" | "VIREMENT_BOA" | "CHEQUE";
+
+const METHODS: { key: Method; label: string }[] = [
+  { key: "ESPECES", label: "Espèces" },
+  { key: "ORANGE_MONEY", label: "Orange Money" },
+  { key: "WAVE", label: "Wave" },
+  { key: "VIREMENT_BOA", label: "Virement BOA" },
+  { key: "CHEQUE", label: "Chèque" },
+];
+
+interface AnnexDraft {
+  key: number;
+  rubric: string;
+  amount: string;
+}
+
+interface CreatedReceipt {
   id: string;
   receiptNumber: string;
-  receiptType: "SCOLARITE" | "TRANSPORT";
+  receiptType: "SCOLARITE" | "TRANSPORT" | "AUTRE";
   amount: number;
 }
 
-interface CaisseClientProps {
-  initialEnrollments: EnrollmentOption[];
-  initialSelectedId: string | null;
-  canRecordPayment: boolean;
+const TYPE_LABEL = { SCOLARITE: "Scolarité", TRANSPORT: "Transport", AUTRE: "Autre paiement" };
+
+function remaining(s: CaisseSchedule) {
+  return Math.max(0, s.expected - s.paid);
+}
+
+function parseAmount(v: string) {
+  const n = Number(v.replace(/[\s  .]/g, ""));
+  return Number.isFinite(n) ? Math.round(n) : NaN;
+}
+
+function newKey() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random()}`;
 }
 
 export function CaisseClient({
-  initialEnrollments,
-  initialSelectedId,
-  canRecordPayment,
-}: CaisseClientProps) {
-  const [enrollments, setEnrollments] = useState(initialEnrollments);
-  const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string>(
-    initialSelectedId || initialEnrollments[0]?.id || ""
-  );
-  const [activeTab, setActiveTab] = useState<"SCOLARITE" | "TRANSPORT">("SCOLARITE");
+  students,
+  rubrics,
+  today,
+  initialStudentId,
+}: {
+  students: CaisseStudent[];
+  rubrics: { key: string; label: string }[];
+  today: string;
+  initialStudentId: string | null;
+}) {
+  const router = useRouter();
+  const [studentId, setStudentId] = useState<string | null>(initialStudentId);
+  const student = useMemo(() => students.find((s) => s.id === studentId) ?? null, [students, studentId]);
 
-  // Map feeScheduleId -> montant saisi pour l'encaissement en cours
-  const [draftAmounts, setDraftAmounts] = useState<Record<string, number>>({});
-  const [paymentMethod, setPaymentMethod] = useState<
-    "ESPECES" | "WAVE" | "ORANGE_MONEY" | "VIREMENT_BOA" | "CHEQUE"
-  >("ESPECES");
-  const [paymentDate, setPaymentDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
-  const [externalRef, setExternalRef] = useState("");
-  const [notes, setNotes] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  // Montants choisis par échéance (feeScheduleId → texte saisi)
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [annexes, setAnnexes] = useState<AnnexDraft[]>([]);
+  const [method, setMethod] = useState<Method>("ESPECES");
+  const [reference, setReference] = useState("");
+  const [chequeBank, setChequeBank] = useState("");
+  const [chequeIssuer, setChequeIssuer] = useState("");
+  const [paymentDate, setPaymentDate] = useState(today);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [createdReceipts, setCreatedReceipts] = useState<CreatedReceiptSummary[]>([]);
-  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [done, setDone] = useState<{ receipts: CreatedReceipt[]; total: number; name: string } | null>(null);
+  const idemKey = useRef(newKey());
+  const annexCounter = useRef(0);
 
-  const filteredList = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return enrollments.slice(0, 60);
-    return enrollments
-      .filter((e) => {
-        const full = `${e.student.firstName} ${e.student.lastName} ${e.student.matricule} ${e.classRoom.name}`.toLowerCase();
-        return full.includes(q);
-      })
-      .slice(0, 60);
-  }, [enrollments, search]);
-
-  const selected = useMemo(
-    () => enrollments.find((e) => e.id === selectedId) ?? null,
-    [enrollments, selectedId]
-  );
-
-  function selectStudent(id: string) {
-    setSelectedId(id);
-    setDraftAmounts({});
+  function resetForm() {
+    setPicked({});
+    setAnnexes([]);
+    setMethod("ESPECES");
+    setReference("");
+    setChequeBank("");
+    setChequeIssuer("");
+    setPaymentDate(today);
     setError(null);
-    setCreatedReceipts([]);
-    setIdempotencyKey(crypto.randomUUID());
+    idemKey.current = newKey();
   }
 
-  function toggleSchedule(sched: ScheduleItem) {
-    const remaining = Math.max(0, sched.expectedAmount - sched.paidAmount);
-    if (remaining <= 0) return;
+  function selectStudent(id: string | null) {
+    setStudentId(id);
+    resetForm();
+    setDone(null);
+  }
 
-    setDraftAmounts((prev) => {
+  function toggle(s: CaisseSchedule) {
+    setPicked((prev) => {
       const next = { ...prev };
-      if (next[sched.id] && next[sched.id] > 0) {
-        delete next[sched.id];
-      } else {
-        next[sched.id] = remaining;
-      }
+      if (next[s.id] !== undefined) delete next[s.id];
+      else next[s.id] = String(remaining(s));
       return next;
     });
   }
 
-  function setScheduleAmount(sched: ScheduleItem, val: string) {
-    const num = parseInt(val.replace(/\D/g, ""), 10);
-    const remaining = Math.max(0, sched.expectedAmount - sched.paidAmount);
-    setDraftAmounts((prev) => {
-      const next = { ...prev };
-      if (!Number.isFinite(num) || num <= 0) {
-        delete next[sched.id];
-      } else {
-        next[sched.id] = Math.min(num, remaining);
-      }
-      return next;
-    });
-  }
-
-  const summary = useMemo(() => {
-    if (!selected) {
-      return { scolariteTotal: 0, transportTotal: 0, grandTotal: 0, count: 0 };
-    }
-    let scolariteTotal = 0;
-    let transportTotal = 0;
-    let count = 0;
-    for (const s of selected.feeSchedules) {
-      const amt = draftAmounts[s.id] ?? 0;
-      if (amt > 0) {
-        count++;
-        if (s.category === "TRANSPORT") transportTotal += amt;
-        else scolariteTotal += amt;
-      }
-    }
+  const groups = useMemo(() => {
+    if (!student) return null;
+    const by = (c: CaisseSchedule["category"]) => student.schedules.filter((s) => s.category === c);
     return {
-      scolariteTotal,
-      transportTotal,
-      grandTotal: scolariteTotal + transportTotal,
-      count,
+      general: [...by("FRAIS_GENERAUX"), ...by("COURS_VACANCES")].filter((s) => s.status !== "NON_APPLICABLE"),
+      scolarite: by("SCOLARITE"),
+      transport: by("TRANSPORT").filter((s) => s.status !== "NON_APPLICABLE" || s.paid > 0),
     };
-  }, [selected, draftAmounts]);
+  }, [student]);
 
-  async function refreshSelectedStudent(enrollmentId: string) {
-    const res = await fetch(`/api/students/${enrollmentId}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    const enr = data.enrollment;
-    if (!enr) return;
+  const lines = useMemo(() => {
+    if (!student) return [];
+    const out: { key: string; label: string; amount: number; max?: number }[] = [];
+    for (const s of student.schedules) {
+      if (picked[s.id] === undefined) continue;
+      const prefix =
+        s.category === "SCOLARITE" ? "Scolarité " : s.category === "TRANSPORT" ? "Transport " : "";
+      out.push({ key: s.id, label: `${prefix}${s.label}`, amount: parseAmount(picked[s.id]), max: remaining(s) });
+    }
+    for (const a of annexes) {
+      const r = rubrics.find((x) => x.key === a.rubric);
+      out.push({ key: `annex-${a.key}`, label: r?.label ?? a.rubric, amount: parseAmount(a.amount) });
+    }
+    return out;
+  }, [student, picked, annexes, rubrics]);
 
-    setEnrollments((prev) =>
-      prev.map((item) =>
-        item.id === enrollmentId
-          ? {
-              ...item,
-              feeSchedules: enr.feeSchedules.map((s: ScheduleItem) => ({
-                id: s.id,
-                category: s.category,
-                periodCode: s.periodCode,
-                periodLabel: s.periodLabel,
-                expectedAmount: s.expectedAmount,
-                paidAmount: s.paidAmount,
-                status: s.status,
-                lastPaymentDate: s.lastPaymentDate,
-              })),
-            }
-          : item
-      )
-    );
-  }
+  const total = lines.reduce((sum, l) => sum + (Number.isFinite(l.amount) ? l.amount : 0), 0);
+  const invalidLine = lines.find((l) => !Number.isFinite(l.amount) || l.amount <= 0 || (l.max !== undefined && l.amount > l.max));
 
-  async function handleSubmitPayment() {
-    if (!selected || summary.grandTotal <= 0) return;
+  async function submit() {
+    if (!student) return;
     setError(null);
-    setSubmitting(true);
-
+    if (lines.length === 0) {
+      setError("Choisissez au moins un mois ou une rubrique à encaisser.");
+      return;
+    }
+    if (invalidLine) {
+      setError(
+        invalidLine.max !== undefined && invalidLine.amount > invalidLine.max
+          ? `${invalidLine.label} : le montant dépasse le reste dû (${formatAmountPlain(invalidLine.max)} F).`
+          : `${invalidLine.label} : saisissez un montant supérieur à 0.`
+      );
+      return;
+    }
+    if (method === "CHEQUE" && (!reference.trim() || !chequeBank.trim())) {
+      setError("Pour un chèque, indiquez le numéro et la banque.");
+      return;
+    }
+    setBusy(true);
     try {
-      const allocations = Object.entries(draftAmounts)
-        .filter(([, amount]) => amount > 0)
-        .map(([feeScheduleId, amount]) => ({ feeScheduleId, amount }));
-
-      const res = await fetch("/api/payments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          paymentMethod,
+      const data = await api<{ payment: { receipts: CreatedReceipt[] } }>("/api/payments", {
+        body: {
+          paymentMethod: method,
           paymentDate,
-          externalRef: externalRef.trim() || null,
-          notes: notes.trim() || null,
-          idempotencyKey,
-          allocations,
-        }),
+          externalRef: reference.trim() || null,
+          chequeBank: method === "CHEQUE" ? chequeBank.trim() : null,
+          chequeIssuer: method === "CHEQUE" ? chequeIssuer.trim() || null : null,
+          idempotencyKey: idemKey.current,
+          allocations: Object.entries(picked).map(([feeScheduleId, v]) => ({
+            feeScheduleId,
+            amount: parseAmount(v),
+          })),
+          annexLines: annexes.map((a) => ({
+            enrollmentId: student.id,
+            rubric: a.rubric,
+            amount: parseAmount(a.amount),
+          })),
+        },
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Erreur lors de l'enregistrement du paiement.");
-        setSubmitting(false);
-        return;
-      }
-
-      setCreatedReceipts(data.payment.receipts ?? []);
-      setDraftAmounts({});
-      setExternalRef("");
-      setNotes("");
-      setIdempotencyKey(crypto.randomUUID());
-      await refreshSelectedStudent(selected.id);
-    } catch {
-      setError("Erreur réseau lors de la validation.");
+      setDone({
+        receipts: data.payment.receipts,
+        total,
+        name: `${student.firstName} ${student.lastName}`,
+      });
+      resetForm();
+      router.refresh();
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   }
-
-  const scolariteList = useMemo(() => {
-    if (!selected) return [];
-    return selected.feeSchedules.filter(
-      (s) =>
-        s.category !== "TRANSPORT" && s.status !== "NON_APPLICABLE"
-    );
-  }, [selected]);
-
-  const transportList = useMemo(() => {
-    if (!selected) return [];
-    return selected.feeSchedules.filter(
-      (s) => s.category === "TRANSPORT" && s.status !== "NON_APPLICABLE"
-    );
-  }, [selected]);
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-slate-200 pb-4">
-        <h1 className="text-[24px] font-semibold text-slate-900">
-          Encaisser un paiement
-        </h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Choisissez l&apos;élève, cochez les mois à régler ou saisissez un acompte. Scolarité et transport donnent chacun leur propre reçu.
-        </p>
-      </div>
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1 className="h1">Encaisser</h1>
+          <p className="lead">Cherchez l&apos;élève, cochez ce qui est payé, puis imprimez le reçu.</p>
+        </div>
+      </header>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Colonne gauche : Recherche & Liste élèves */}
-        <div className="rounded-lg border border-slate-200 bg-white lg:col-span-4">
-          <div className="border-b border-slate-200 p-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher nom, prénom, matricule..."
-                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-[#134596] focus:ring-2 focus:ring-[#134596]/15"
-              />
-            </div>
-          </div>
-
-          <div className="max-h-[600px] divide-y divide-slate-100 overflow-y-auto">
-            {filteredList.length === 0 ? (
-              <p className="p-6 text-center text-sm text-slate-500">
-                Aucun élève trouvé.
-              </p>
-            ) : (
-              filteredList.map((e) => {
-                const isSelected = e.id === selectedId;
-                return (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={() => selectStudent(e.id)}
-                    className={`flex w-full items-center justify-between px-4 py-3 text-left transition ${
-                      isSelected
-                        ? "bg-[#134596]/5"
-                        : "hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p
-                        className={`truncate text-sm font-medium ${
-                          isSelected ? "text-[#134596]" : "text-slate-900"
-                        }`}
-                      >
-                        {e.student.firstName} {e.student.lastName}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        {e.classRoom.name} ·{" "}
-                        <span className="tabular-nums">{e.student.matricule}</span>
-                      </p>
-                    </div>
-                    {e.transportZone !== "AUCUN" && (
-                      <span className="ml-2 shrink-0 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600">
-                        Bus
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            )}
+      {done && (
+        <div className="notice notice-ok section" role="status" style={{ marginBottom: "1.5rem" }}>
+          <p className="strong" style={{ margin: 0 }}>
+            {formatAmountPlain(done.total)} F encaissés pour {done.name}.
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.75rem" }}>
+            {done.receipts.map((r) => (
+              <Link key={r.id} href={`/recus/${r.id}?imprimer=1`} className="btn btn-primary">
+                Imprimer le reçu {TYPE_LABEL[r.receiptType]} n° {r.receiptNumber}
+              </Link>
+            ))}
+            <button type="button" className="btn" onClick={() => selectStudent(null)}>
+              Encaisser pour un autre élève
+            </button>
           </div>
         </div>
+      )}
 
-        {/* Colonne centrale & droite : Échéancier + Paiement */}
-        <div className="space-y-6 lg:col-span-8">
-          {!selected ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              Sélectionnez un élève dans la liste à gauche pour commencer un encaissement.
-            </div>
-          ) : (
-            <>
-              {/* Confirmation immédiate des reçus générés */}
-              {createdReceipts.length > 0 && (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-5">
-                  <div className="flex items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                    <div className="flex-1 space-y-3">
-                      <div>
-                        <h3 className="text-sm font-semibold text-emerald-950">
-                          Encaissement validé — {createdReceipts.length} reçu(s) officiel(s) émis
-                        </h3>
-                        <p className="text-xs text-emerald-800">
-                          Les reçus Scolarité et Transport ont été numérotés et enregistrés séparément.
-                        </p>
-                      </div>
+      <div className="cols-side">
+        <div>
+          <StudentSearch
+            students={students}
+            selectedId={studentId}
+            onSelect={selectStudent}
+            autoFocus={!initialStudentId}
+          />
 
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        {createdReceipts.map((r) => (
-                          <div
-                            key={r.id}
-                            className="flex items-center justify-between rounded-lg border border-emerald-200 bg-white px-3.5 py-2.5"
-                          >
-                            <div>
-                              <p className="tabular-nums text-xs font-semibold text-slate-900">
-                                N° {r.receiptNumber} (
-                                {r.receiptType === "TRANSPORT" ? "Transport" : "Scolarité"})
-                              </p>
-                              <p className="tabular-nums text-xs text-slate-600">
-                                {formatCFA(r.amount)}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <Link
-                                href={`/recus/${r.id}`}
-                                className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                              >
-                                <Printer className="h-3.5 w-3.5" />
-                                <span>Imprimer</span>
-                              </Link>
-                              <a
-                                href={`/api/receipts/${r.id}/pdf`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 rounded bg-[#134596] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0f3678]"
-                              >
-                                <FileDown className="h-3.5 w-3.5" />
-                                <span>PDF</span>
-                              </a>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {selected.student.parentPhone && (
-                        <a
-                          href={`https://wa.me/221${selected.student.parentPhone.replace(/\D/g, "").replace(/^221/, "")}?text=${encodeURIComponent(
-                            `Bonjour, le Complexe Académique DakarEDU confirme la réception du règlement pour ${selected.student.firstName} ${selected.student.lastName} (${selected.classRoom.name}). Reçu(s) : ${createdReceipts
-                              .map((r) => `${r.receiptNumber} (${formatCFA(r.amount)})`)
-                              .join(", ")}. Merci.`
-                          )}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 underline"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" />
-                          <span>Notifier le parent sur WhatsApp</span>
-                        </a>
-                      )}
-                    </div>
+          {student && groups && (
+            <div className="stack" style={{ marginTop: "1.75rem" }}>
+              <div className="panel panel-pad">
+                <div className="section-head" style={{ marginBottom: 0 }}>
+                  <div>
+                    <p className="h2" style={{ margin: 0 }}>
+                      {student.firstName} {student.lastName}
+                    </p>
+                    <p className="muted" style={{ margin: 0 }}>
+                      {student.className}
+                      {student.birthDate &&
+                        ` · né(e) le ${student.birthDate.split("-").reverse().join("/")}`}
+                    </p>
                   </div>
+                  <Link className="link" href={`/eleves/${student.id}`}>
+                    Voir le dossier
+                  </Link>
                 </div>
+              </div>
+
+              {groups.general.length > 0 && (
+                <ScheduleGroup title="Frais généraux" items={groups.general} picked={picked} onToggle={toggle} />
               )}
-
-              {/* Fiche récapitulative de l'élève */}
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-5">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold text-slate-900">
-                      {selected.student.firstName} {selected.student.lastName}
-                    </h2>
-                    {selected.isSocialCase && (
-                      <span className="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 border border-amber-200">
-                        Cas social {selected.socialCaseLabel ? `(${selected.socialCaseLabel})` : ""}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Classe : <strong className="text-slate-800">{selected.classRoom.name}</strong> · Matricule :{" "}
-                    <span className="tabular-nums">{selected.student.matricule}</span> · Transport :{" "}
-                    <strong className="text-slate-800">
-                      {TRANSPORT_ZONE_INFO[selected.transportZone].shortLabel}
-                    </strong>
-                  </p>
-                </div>
-
-                <Link
-                  href={`/eleves/${selected.id}`}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Modifier dossier / Transport / Remise
-                </Link>
-              </div>
-
-              {/* Onglets Scolarité vs Transport */}
-              <div className="rounded-lg border border-slate-200 bg-white">
-                <div className="flex border-b border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("SCOLARITE")}
-                    className={`border-b-2 px-5 py-3 text-sm font-medium transition ${
-                      activeTab === "SCOLARITE"
-                        ? "border-[#134596] text-[#134596]"
-                        : "border-transparent text-slate-500 hover:text-slate-900"
-                    }`}
-                  >
-                    Scolarité & Frais (10 mois)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("TRANSPORT")}
-                    className={`border-b-2 px-5 py-3 text-sm font-medium transition ${
-                      activeTab === "TRANSPORT"
-                        ? "border-[#134596] text-[#134596]"
-                        : "border-transparent text-slate-500 hover:text-slate-900"
-                    }`}
-                  >
-                    Transport scolaire ({transportList.length} mois actifs)
-                  </button>
-                </div>
-
-                <div className="overflow-x-auto">
-                  {activeTab === "TRANSPORT" && transportList.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-slate-500">
-                      Cet élève n&apos;est pas encore inscrit au transport scolaire.{" "}
-                      <Link
-                        href={`/eleves/${selected.id}`}
-                        className="font-medium text-[#134596] hover:underline"
-                      >
-                        Activer le transport sur sa fiche
-                      </Link>
-                      .
-                    </div>
-                  ) : (
-                    <table className="w-full text-left text-sm [&_td]:whitespace-nowrap [&_td:nth-child(2)]:whitespace-normal">
-                      <thead>
-                        <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                          <th className="w-10 px-4 py-2.5" />
-                          <th className="px-4 py-2.5">Prestation / Mois</th>
-                          <th className="px-4 py-2.5 text-right">Attendu</th>
-                          <th className="px-4 py-2.5 text-right">Déjà payé</th>
-                          <th className="px-4 py-2.5 text-right">Reste</th>
-                          <th className="px-4 py-2.5 text-right">Montant à encaisser</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {(activeTab === "SCOLARITE"
-                          ? scolariteList
-                          : transportList
-                        ).map((s) => {
-                          const remaining = Math.max(0, s.expectedAmount - s.paidAmount);
-                          const isPaid = s.status === "SOLDE" || s.status === "EXONERE";
-                          const currentVal = draftAmounts[s.id] ?? 0;
-
-                          return (
-                            <tr
-                              key={s.id}
-                              className={currentVal > 0 ? "bg-[#134596]/5" : "hover:bg-slate-50/60"}
-                            >
-                              <td className="px-4 py-2.5">
-                                <input
-                                  type="checkbox"
-                                  disabled={isPaid || !canRecordPayment}
-                                  checked={currentVal > 0}
-                                  onChange={() => toggleSchedule(s)}
-                                  className="h-4 w-4 rounded border-slate-300 text-[#134596] focus:ring-[#134596]"
-                                />
-                              </td>
-                              <td className="px-4 py-2.5">
-                                <span className="font-medium text-slate-900">
-                                  {s.periodLabel}
-                                </span>
-                                {s.lastPaymentDate && (
-                                  <span className="ml-2 text-xs text-slate-400">
-                                    ({formatDateFR(s.lastPaymentDate)})
-                                  </span>
-                                )}
-                              </td>
-                              <td className="tabular-nums px-4 py-2.5 text-right text-slate-600">
-                                {s.status === "EXONERE"
-                                  ? "Exonéré"
-                                  : formatCFA(s.expectedAmount)}
-                              </td>
-                              <td className="tabular-nums px-4 py-2.5 text-right text-slate-700">
-                                {formatCFA(s.paidAmount)}
-                              </td>
-                              <td className="tabular-nums px-4 py-2.5 text-right">
-                                {s.status === "SOLDE" ? (
-                                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                                    Soldé
-                                  </span>
-                                ) : s.status === "EXONERE" ? (
-                                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                                    Exonéré
-                                  </span>
-                                ) : (
-                                  <span className="font-medium text-rose-700">
-                                    {formatCFA(remaining)}
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-4 py-2.5 text-right">
-                                {!isPaid && canRecordPayment ? (
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    value={currentVal > 0 ? String(currentVal) : ""}
-                                    onChange={(e) => setScheduleAmount(s, e.target.value)}
-                                    placeholder="0"
-                                    className="tabular-nums w-28 rounded border border-slate-300 bg-white px-2.5 py-1 text-right text-sm font-medium text-slate-900 outline-none focus:border-[#134596]"
-                                  />
-                                ) : (
-                                  <span className="text-xs text-slate-400">—</span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </div>
-
-              {/* Panneau de validation du paiement */}
-              {canRecordPayment ? (
-                <div className="rounded-lg border border-slate-200 bg-white p-5">
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-700">
-                        Mode de paiement
-                      </label>
-                      <select
-                        value={paymentMethod}
-                        onChange={(e) =>
-                          setPaymentMethod(e.target.value as typeof paymentMethod)
-                        }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#134596]"
-                      >
-                        {(["ESPECES", "WAVE", "ORANGE_MONEY", "VIREMENT_BOA", "CHEQUE"] as const).map(
-                          (m) => (
-                            <option key={m} value={m}>
-                              {PAYMENT_METHOD_LABELS[m]}
-                            </option>
-                          )
-                        )}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-700">
-                        Date d&apos;encaissement
-                      </label>
-                      <input
-                        type="date"
-                        value={paymentDate}
-                        onChange={(e) => setPaymentDate(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#134596]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-700">
-                        Référence (Wave / OM / Chèque)
-                      </label>
-                      <input
-                        type="text"
-                        value={externalRef}
-                        onChange={(e) => setExternalRef(e.target.value)}
-                        placeholder="Optionnel"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#134596]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-4">
-                    <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Note interne
-                    </label>
-                    <input
-                      type="text"
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Ex: Règlement effectué par le tuteur"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#134596]"
-                    />
-                  </div>
-
-                  {error && (
-                    <div className="mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
-                      <AlertCircle className="h-4 w-4 shrink-0" />
-                      <span>{error}</span>
-                    </div>
-                  )}
-
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
-                    <div className="space-y-0.5 text-xs text-slate-600">
-                      {summary.scolariteTotal > 0 && (
-                        <p>
-                          Reçu Scolarité séparé :{" "}
-                          <strong className="tabular-nums text-slate-900">
-                            {formatCFA(summary.scolariteTotal)}
-                          </strong>
-                        </p>
-                      )}
-                      {summary.transportTotal > 0 && (
-                        <p>
-                          Reçu Transport séparé :{" "}
-                          <strong className="tabular-nums text-slate-900">
-                            {formatCFA(summary.transportTotal)}
-                          </strong>
-                        </p>
-                      )}
-                      <p className="text-sm font-semibold text-slate-900">
-                        Total à encaisser :{" "}
-                        <span className="tabular-nums text-[#134596]">
-                          {formatCFA(summary.grandTotal)}
-                        </span>
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={submitting || summary.grandTotal <= 0}
-                      onClick={handleSubmitPayment}
-                      className="rounded-lg bg-[#134596] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#0f3678] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {submitting
-                        ? "Validation en cours..."
-                        : "Valider et générer le(s) reçu(s)"}
-                    </button>
-                  </div>
-                </div>
+              <ScheduleGroup title="Mensualités" items={groups.scolarite} picked={picked} onToggle={toggle} />
+              {groups.transport.length > 0 ? (
+                <ScheduleGroup title="Transport" items={groups.transport} picked={picked} onToggle={toggle} />
               ) : (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-                  Votre rôle (Secrétariat) permet la consultation. Connectez-vous avec un compte Comptabilité ou Direction pour encaisser un paiement.
-                </div>
+                <p className="small faint">
+                  Pas abonné au transport.{" "}
+                  <Link className="link" href="/transport">
+                    Inscrire au transport
+                  </Link>
+                </p>
               )}
-            </>
+
+              <section>
+                <div className="section-head">
+                  <h2 className="h2">Autres paiements</h2>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      setAnnexes((a) => [...a, { key: ++annexCounter.current, rubric: rubrics[0].key, amount: "" }])
+                    }
+                  >
+                    Ajouter une rubrique
+                  </button>
+                </div>
+                {annexes.length === 0 ? (
+                  <p className="small faint" style={{ margin: 0 }}>
+                    Cantine, camp, uniforme, arriérés… : ils figurent sur un reçu à part et dans le bilan.
+                  </p>
+                ) : (
+                  <div className="stack">
+                    {annexes.map((a) => (
+                      <div key={a.key} style={{ display: "grid", gridTemplateColumns: "1fr 10rem auto", gap: "0.5rem" }}>
+                        <select
+                          className="select"
+                          aria-label="Rubrique"
+                          value={a.rubric}
+                          onChange={(e) =>
+                            setAnnexes((all) => all.map((x) => (x.key === a.key ? { ...x, rubric: e.target.value } : x)))
+                          }
+                        >
+                          {rubrics.map((r) => (
+                            <option key={r.key} value={r.key}>
+                              {r.label}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          className="input num"
+                          inputMode="numeric"
+                          placeholder="Montant"
+                          aria-label="Montant"
+                          value={a.amount}
+                          onChange={(e) =>
+                            setAnnexes((all) => all.map((x) => (x.key === a.key ? { ...x, amount: e.target.value } : x)))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-quiet"
+                          onClick={() => setAnnexes((all) => all.filter((x) => x.key !== a.key))}
+                        >
+                          Retirer
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
           )}
         </div>
+
+        <aside className="panel panel-pad" style={{ position: "sticky", top: "1.5rem" }}>
+          <h2 className="h2">Paiement</h2>
+          {!student ? (
+            <p className="muted">Choisissez d&apos;abord un élève.</p>
+          ) : (
+            <div className="stack" style={{ marginTop: "1rem" }}>
+              {lines.length === 0 ? (
+                <p className="muted" style={{ margin: 0 }}>
+                  Rien de coché pour l&apos;instant.
+                </p>
+              ) : (
+                <table className="table" style={{ fontSize: "0.95rem" }}>
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.key}>
+                        <td style={{ paddingLeft: 0 }}>{l.label}</td>
+                        <td className="r" style={{ paddingRight: 0, width: "8.5rem" }}>
+                          {l.key.startsWith("annex-") ? (
+                            <span className="num">{Number.isFinite(l.amount) ? formatAmountPlain(l.amount) : "—"}</span>
+                          ) : (
+                            <input
+                              className="input num"
+                              style={{ minHeight: "2.3rem", padding: "0.3rem 0.5rem" }}
+                              inputMode="numeric"
+                              aria-label={`Montant ${l.label}`}
+                              value={picked[l.key]}
+                              onChange={(e) => setPicked((p) => ({ ...p, [l.key]: e.target.value }))}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td style={{ paddingLeft: 0 }}>Total</td>
+                      <td className="r num" style={{ paddingRight: 0, fontSize: "1.25rem" }}>
+                        {formatAmountPlain(total)} F
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              )}
+
+              <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className="label" style={{ marginBottom: "0.4rem" }}>
+                  Mode de paiement
+                </legend>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem 1rem" }}>
+                  {METHODS.map((m) => (
+                    <label key={m.key} className="check">
+                      <input
+                        type="radio"
+                        name="method"
+                        value={m.key}
+                        checked={method === m.key}
+                        onChange={() => setMethod(m.key)}
+                      />
+                      {m.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              {method === "CHEQUE" && (
+                <>
+                  <label className="field">
+                    <span>Numéro du chèque</span>
+                    <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Banque</span>
+                    <input className="input" value={chequeBank} onChange={(e) => setChequeBank(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>
+                      Émetteur <span className="hint">(facultatif)</span>
+                    </span>
+                    <input className="input" value={chequeIssuer} onChange={(e) => setChequeIssuer(e.target.value)} />
+                  </label>
+                </>
+              )}
+              {(method === "ORANGE_MONEY" || method === "WAVE" || method === "VIREMENT_BOA") && (
+                <label className="field">
+                  <span>
+                    Référence de la transaction <span className="hint">(facultatif)</span>
+                  </span>
+                  <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} />
+                </label>
+              )}
+
+              <label className="field">
+                <span>Date du paiement</span>
+                <input
+                  className="input"
+                  type="date"
+                  value={paymentDate}
+                  max={today}
+                  onChange={(e) => setPaymentDate(e.target.value || today)}
+                />
+              </label>
+
+              {error && (
+                <p className="error-text" role="alert">
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                style={{ width: "100%" }}
+                disabled={busy || lines.length === 0}
+                onClick={submit}
+              >
+                {busy ? "Enregistrement…" : `Encaisser ${formatAmountPlain(total)} F`}
+              </button>
+            </div>
+          )}
+        </aside>
       </div>
     </div>
+  );
+}
+
+function ScheduleGroup({
+  title,
+  items,
+  picked,
+  onToggle,
+}: {
+  title: string;
+  items: CaisseSchedule[];
+  picked: Record<string, string>;
+  onToggle: (s: CaisseSchedule) => void;
+}) {
+  return (
+    <section>
+      <h2 className="h2" style={{ marginBottom: "0.6rem" }}>
+        {title}
+      </h2>
+      <div className="months">
+        {items.map((s) => {
+          const rest = remaining(s);
+          const exempt = s.status === "EXONERE" || s.status === "NON_APPLICABLE";
+          const paid = !exempt && rest === 0;
+          const state = exempt ? "exempt" : paid ? "paid" : "open";
+          const disabled = exempt || paid;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className="month"
+              data-state={state}
+              aria-pressed={picked[s.id] !== undefined}
+              disabled={disabled}
+              onClick={() => onToggle(s)}
+            >
+              <span className="m-name">{s.label}</span>
+              <span className="m-state num">
+                {exempt
+                  ? s.status === "EXONERE"
+                    ? "Exonéré"
+                    : "Non concerné"
+                  : paid
+                    ? "Payé"
+                    : s.paid > 0
+                      ? `Reste ${formatAmountPlain(rest)}`
+                      : formatAmountPlain(rest)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }

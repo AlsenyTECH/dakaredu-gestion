@@ -13,22 +13,11 @@ export async function POST(req: Request) {
 
     const formData = await req.formData();
     const file = formData.get("file");
-    const replaceExisting = formData.get("replaceExisting") === "true";
 
     if (!file || !(file instanceof File)) {
       return NextResponse.json(
         { error: "Veuillez sélectionner un fichier Excel (.xlsx) ou CSV (.csv)." },
         { status: 400 }
-      );
-    }
-
-    if (replaceExisting && user.role !== "ADMIN") {
-      return NextResponse.json(
-        {
-          error:
-            "Seul un compte Direction (ADMIN) peut remplacer les données existantes lors d'un import.",
-        },
-        { status: 403 }
       );
     }
 
@@ -42,7 +31,8 @@ export async function POST(req: Request) {
     const result = await commitDakarEduImport(preview, {
       schoolYearId: schoolYear.id,
       importedByUserId: user.id,
-      replaceExistingEnrollments: replaceExisting,
+      // Import incrémental uniquement : un élève déjà présent n'est jamais remplacé.
+      replaceExistingEnrollments: false,
     });
 
     return NextResponse.json({

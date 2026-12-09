@@ -42,7 +42,7 @@ export async function GET(req: Request) {
         },
         payment: {
           include: {
-            cashier: { select: { id: true, name: true, role: true } },
+            cashier: { select: { id: true, name: true } },
             cancelledBy: { select: { id: true, name: true } },
           },
         },
