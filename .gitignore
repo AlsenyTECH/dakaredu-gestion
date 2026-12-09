@@ -46,3 +46,6 @@ next-env.d.ts
 # Données réelles de l'école (jamais dans le dépôt public)
 tests/fixtures/private/
 .netlify
+
+# Données de reprise (élèves réels) : jamais versionnées
+prisma/private/
