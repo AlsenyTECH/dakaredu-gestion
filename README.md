@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DakarEDU Gestion
 
-## Getting Started
+Économat du Complexe académique DakarEDU : encaissements de scolarité et de transport,
+reçus officiels (Scolarité et Transport séparés, numérotation AAAAMMNNNN, QR de vérification)
+et fiche Excel au format de l'école.
 
-First, run the development server:
+## Calendrier
+
+10 mensualités : Juillet (mois d'avance) puis Octobre à Juin. Août et septembre sont rattachés à Juillet.
+
+## Fiche Excel
+
+`Fichier Excel > Télécharger la fiche Excel à jour` produit
+`Tableau Frais d'écolage 2026-2027-SITUATION AU jj MOIS AAAA.xlsx` :
+
+- **Feuille1** : copie conforme de la fiche de l'école (37 colonnes, mêmes en-têtes,
+  Calibri 11, bordures fines, dates jj-mm-aaaa, ligne `FIN jj MOIS HHH` avec les totaux).
+- **Transport** : suivi des 10 mois de transport.
+- **Journal des reçus** : tous les reçus émis.
+
+Le fichier se réimporte tel quel (test automatique `npm test`).
+
+## Développement local
 
 ```bash
+docker compose up -d        # PostgreSQL sur le port 5433
+npm install
+npx prisma db push
+npm run db:seed             # comptes + élèves de démonstration
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Production
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Base : Neon, projet `dakaredu-gestion` (région Francfort).
+- Hébergement : Vercel, projet `dakaredu-gestion` (fonctions en `fra1`).
+- Les secrets de production sont dans `.env.production.local` (jamais commité).
+  Les variables `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`
+  sont déjà enregistrées dans le projet Vercel.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Mettre en ligne (depuis ce dossier) :
 
-## Learn More
+```bash
+npx vercel login
+npx vercel link --yes --project dakaredu-gestion
+npx vercel deploy --prod
+```
 
-To learn more about Next.js, take a look at the following resources:
+Mettre à jour le schéma de la base de production après une modification de `prisma/schema.prisma` :
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+# PowerShell
+Get-Content .env.production.local | ForEach-Object { if ($_ -match '^([A-Z_]+)="(.*)"$') { Set-Item "env:$($matches[1])" $matches[2] } }
+npx prisma db push
+```

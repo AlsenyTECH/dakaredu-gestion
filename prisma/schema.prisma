@@ -1,0 +1,303 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  ADMIN
+  COMPTABLE
+  SECRETARIAT
+}
+
+enum SchoolSection {
+  PRESCOLAIRE
+  ELEMENTAIRE
+  COLLEGE
+  LYCEE
+}
+
+enum TransportZone {
+  AUCUN
+  ZONE_1
+  ZONE_2
+  ZONE_3
+  PERSONNALISE
+}
+
+enum EnrollmentStatus {
+  ACTIF
+  ABANDON
+  DIPLOME
+}
+
+enum FeeCategory {
+  FRAIS_GENERAUX
+  COURS_VACANCES
+  SCOLARITE
+  TRANSPORT
+}
+
+enum FeeStatus {
+  NON_PAYE
+  PARTIEL
+  SOLDE
+  EXONERE
+  NON_APPLICABLE
+}
+
+enum PaymentMethod {
+  ESPECES
+  WAVE
+  ORANGE_MONEY
+  VIREMENT_BOA
+  CHEQUE
+  REPRISE_EXCEL
+}
+
+enum PaymentStatus {
+  VALIDE
+  ANNULE
+}
+
+enum ReceiptType {
+  SCOLARITE
+  TRANSPORT
+}
+
+enum ReceiptStatus {
+  ACTIF
+  ANNULE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(COMPTABLE)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  payments          Payment[]  @relation("CashierPayments")
+  cancelledPayments Payment[]  @relation("CancelledByPayments")
+  auditLogs         AuditLog[]
+}
+
+model SchoolYear {
+  id              String   @id @default(cuid())
+  label           String   @unique // ex: "2026-2027"
+  startYear       Int
+  endYear         Int
+  julyColumnLabel String   @default("Juillet 2027")
+  isActive        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  feeTiers    FeeTier[]
+  classRooms  ClassRoom[]
+  enrollments Enrollment[]
+  payments    Payment[]
+}
+
+model FeeTier {
+  id                String        @id @default(cuid())
+  schoolYearId      String
+  code              String
+  label             String
+  section           SchoolSection
+  registrationFee   Int
+  monthlyTuition    Int
+  vacationCourseFee Int           @default(25000)
+  uniformFee        Int           @default(40000)
+
+  schoolYear SchoolYear  @relation(fields: [schoolYearId], references: [id], onDelete: Cascade)
+  classRooms ClassRoom[]
+
+  @@unique([schoolYearId, code])
+}
+
+model ClassRoom {
+  id           String        @id @default(cuid())
+  schoolYearId String
+  feeTierId    String
+  name         String
+  section      SchoolSection
+  sortOrder    Int           @default(0)
+
+  schoolYear  SchoolYear   @relation(fields: [schoolYearId], references: [id], onDelete: Cascade)
+  feeTier     FeeTier      @relation(fields: [feeTierId], references: [id])
+  enrollments Enrollment[]
+
+  @@unique([schoolYearId, name])
+}
+
+model Family {
+  id                 String   @id @default(cuid())
+  primaryContactName String
+  phone              String?
+  whatsappPhone      String?
+  email              String?
+  address            String?
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  students Student[]
+  payments Payment[]
+}
+
+model Student {
+  id         String    @id @default(cuid())
+  matricule  String    @unique
+  familyId   String?
+  firstName  String
+  lastName   String
+  birthDate  DateTime?
+  birthPlace String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  family      Family?      @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  enrollments Enrollment[]
+
+  @@index([lastName, firstName])
+}
+
+model Enrollment {
+  id                      String           @id @default(cuid())
+  schoolYearId            String
+  studentId               String
+  classRoomId             String
+  orderNumber             Int?
+  entryMonthLabel         String?
+  registrationDate        DateTime?
+  isSocialCase            Boolean          @default(false)
+  socialCaseLabel         String?
+  customRegistrationFee   Int?
+  customMonthlyTuition    Int?
+  isFreeTuition           Boolean          @default(false)
+  transportZone           TransportZone    @default(AUCUN)
+  transportMonthlyFee     Int              @default(0)
+  legacyReceiptRaw        String?
+  legacyDatesRaw          String?
+  observations            String?
+  status                  EnrollmentStatus @default(ACTIF)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  schoolYear   SchoolYear    @relation(fields: [schoolYearId], references: [id], onDelete: Cascade)
+  student      Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classRoom    ClassRoom     @relation(fields: [classRoomId], references: [id])
+  feeSchedules FeeSchedule[]
+  receipts     Receipt[]
+
+  @@unique([schoolYearId, studentId])
+  @@index([schoolYearId, orderNumber])
+}
+
+model FeeSchedule {
+  id              String      @id @default(cuid())
+  enrollmentId    String
+  category        FeeCategory
+  periodCode      String      // "FRAIS_GEN", "VACANCES", "2026-07", "2026-10" .. "2027-06"
+  periodLabel     String
+  sortOrder       Int
+  expectedAmount  Int
+  paidAmount      Int         @default(0)
+  status          FeeStatus   @default(NON_PAYE)
+  lastPaymentDate DateTime?
+  displayDateNote String?
+  updatedAt       DateTime    @updatedAt
+
+  enrollment  Enrollment          @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  allocations PaymentAllocation[]
+
+  @@unique([enrollmentId, category, periodCode])
+  @@index([enrollmentId, category, sortOrder])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  schoolYearId   String
+  familyId       String?
+  cashierId      String?
+  totalAmount    Int
+  paymentMethod  PaymentMethod @default(ESPECES)
+  externalRef    String?
+  paymentDate    DateTime      @default(now())
+  notes          String?
+  idempotencyKey String?       @unique
+  status         PaymentStatus @default(VALIDE)
+  cancelledAt    DateTime?
+  cancelledById  String?
+  cancelReason   String?
+  createdAt      DateTime      @default(now())
+
+  schoolYear  SchoolYear          @relation(fields: [schoolYearId], references: [id], onDelete: Cascade)
+  family      Family?             @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  cashier     User?               @relation("CashierPayments", fields: [cashierId], references: [id], onDelete: SetNull)
+  cancelledBy User?               @relation("CancelledByPayments", fields: [cancelledById], references: [id], onDelete: SetNull)
+  allocations PaymentAllocation[]
+  receipts    Receipt[]
+
+  @@index([schoolYearId, paymentDate])
+}
+
+model PaymentAllocation {
+  id            String   @id @default(cuid())
+  paymentId     String
+  feeScheduleId String
+  amount        Int
+  effectiveDate DateTime @default(now())
+
+  payment     Payment     @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  feeSchedule FeeSchedule @relation(fields: [feeScheduleId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([feeScheduleId])
+}
+
+model Receipt {
+  id                String        @id @default(cuid())
+  paymentId         String
+  enrollmentId      String
+  receiptNumber     String        @unique
+  receiptType       ReceiptType
+  amount            Int
+  issuedAt          DateTime      @default(now())
+  verificationToken String        @unique
+  snapshotData      Json
+  status            ReceiptStatus @default(ACTIF)
+  createdAt         DateTime      @default(now())
+
+  payment    Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId, receiptType])
+  @@index([issuedAt])
+}
+
+model ReceiptSequence {
+  periodKey  String @id // Format YYYYMM, ex: "202612"
+  lastNumber Int    @default(0)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String
+  details    Json
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}

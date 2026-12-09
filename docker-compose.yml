@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dakaredu-gestion-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dakaredu
+      POSTGRES_PASSWORD: dakaredu_dev_password
+      POSTGRES_DB: dakaredu_gestion
+    ports:
+      - "5433:5432"
+    volumes:
+      - dakaredu_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dakaredu -d dakaredu_gestion"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dakaredu_pgdata:
