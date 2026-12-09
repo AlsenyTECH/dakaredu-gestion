@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import {
+  TEN_MONTH_PERIODS,
+  normalizeClassName,
+} from "@/lib/domain/constants";
+import {
+  buildInitialSchedulesData,
+  computeFeeStatus,
+} from "@/lib/domain/accounting";
+import {
+  parseCellAmount,
+  parseFlexibleDate,
+  parseSocialCaseCell,
+} from "@/lib/excel/parse-utils";
+import { parseDakarEduSpreadsheet } from "@/lib/excel/import-dakaredu";
+
+describe("Calendrier 10 mois & Normalisation des classes", () => {
+  it("contient exactement 10 mois (Juillet + Octobre à Juin)", () => {
+    expect(TEN_MONTH_PERIODS).toHaveLength(10);
+    expect(TEN_MONTH_PERIODS[0].excelHeader).toBe("Juillet 2027");
+    expect(TEN_MONTH_PERIODS[1].excelHeader).toBe("Octobre 2026");
+    expect(TEN_MONTH_PERIODS[9].excelHeader).toBe("Juin 2027");
+  });
+
+  it("corrige les sections erronées issues d'Excel", () => {
+    expect(normalizeClassName("Seconde S")).toMatchObject({
+      name: "Seconde S",
+      section: "LYCEE",
+      tierCode: "LYCEE_2NDE",
+    });
+    expect(normalizeClassName("CP")).toMatchObject({
+      name: "CP",
+      section: "ELEMENTAIRE",
+      tierCode: "ELEMENTAIRE",
+    });
+    expect(normalizeClassName("3eme")).toMatchObject({
+      name: "3eme",
+      section: "COLLEGE",
+      tierCode: "COLLEGE_3",
+    });
+  });
+});
+
+describe("Parseur Excel & Nettoyage des anomalies", () => {
+  it("gère les dates multi-formats, fautes 2016 et paiements fractionnés", () => {
+    const typo = parseFlexibleDate("26-10-2016", {
+      expectedSchoolYearStart: 2026,
+    });
+    expect(typo.date?.getUTCFullYear()).toBe(2026);
+    expect(typo.warning).toContain("2016");
+
+    const split = parseFlexibleDate("07-09-2026 : 40000; 06-10-2026 : 22500", {
+      expectedSchoolYearStart: 2026,
+    });
+    expect(split.date?.toISOString().slice(0, 10)).toBe("2026-10-06");
+    expect(split.note).toContain("40000");
+  });
+
+  it("gère EXONERE, GRATUIT, montants symboliques 1 F et cas sociaux", () => {
+    expect(parseCellAmount("EXONERE")).toMatchObject({
+      amount: 0,
+      isExempt: true,
+    });
+    expect(parseCellAmount("1")).toMatchObject({
+      amount: 0,
+      isExempt: true,
+      isSymbolicFree: true,
+    });
+    expect(parseSocialCaseCell("INS 52500, Mens 40000")).toMatchObject({
+      isSocialCase: true,
+      customRegistrationFee: 52500,
+      customMonthlyTuition: 40000,
+    });
+    expect(parseSocialCaseCell("GRATUIT")).toMatchObject({
+      isSocialCase: true,
+      isFreeTuition: true,
+    });
+  });
+
+  it("analyse un CSV DakarEDU complet avec anomalies et doublons de reçus", async () => {
+    const csvSample = [
+      "Ordre,MOIS,CAS SOCIAUX,N Reçu,Dates,Prénoms,NOMS,DN,LN,Classes,Section,Cours de vacances,Date,Frais Généraux,Date.1, Juillet 2027,Date.2,Octobre 2026,Date.3,Novembre 2026,Date.4,Décembre 2026,Date.5,Janvier 2027,Date.6,Février 2027,Date.7,Mars 2027,Date.8,Avril 2027,Date.9,Mai 2027,Date.10,Juin 2027,Date.11,TOTAL,Observations",
+      '1,A-juillet,,DE26237,20-07-2026,Bassine,SARR,11-12-2009,Dakar,Première L2,Lycée,,,60000,20-07-2026,60000,20-07-2026,60000,20-07-2026,,,,,,,,,,,,,,,,,180000,,',
+      '2,D-Octobre,,DE26237,23-10-2026,Chaimaa,AKOUKY,21-03-2011,Dakar,Seconde STEG,Collège,,,60000,23-10-2026,EXONERE,23-10-2026,55000,23-10-2026,,,,,,,,,,,,,,,,,NaN,Remise,Extra note',
+      ",,,,FIN 02 DEC 10H,,,,,,,0,,120000,,60000,,55000,,,,,,,,,,,,,,,,,,235000,,",
+    ].join("\n");
+
+    const preview = await parseDakarEduSpreadsheet(
+      Buffer.from(csvSample, "utf8"),
+      "test.csv",
+      2026
+    );
+
+    expect(preview.validStudents).toHaveLength(2);
+    expect(preview.skippedRows).toHaveLength(1);
+    expect(preview.duplicateReceiptWarnings).toHaveLength(1);
+    expect(preview.duplicateReceiptWarnings[0].receiptNumber).toBe("DE26237");
+    expect(preview.validStudents[1].section).toBe("LYCEE");
+    expect(preview.validStudents[1].computedTotal).toBe(115000);
+    expect(preview.validStudents[1].observations).toContain("Extra note");
+  });
+});
+
+describe("Moteur comptable", () => {
+  it("génère les 10 échéances Scolarité + Frais Généraux + Transport", () => {
+    const schedules = buildInitialSchedulesData({
+      enrollmentId: "enr-1",
+      registrationFee: 60000,
+      monthlyTuition: 45000,
+      vacationCourseFee: 25000,
+      includeVacationCourse: false,
+      transportMonthlyFee: 25000,
+    });
+
+    const scolarite = schedules.filter((s) => s.category === "SCOLARITE");
+    const transport = schedules.filter((s) => s.category === "TRANSPORT");
+    expect(scolarite).toHaveLength(10);
+    expect(transport).toHaveLength(10);
+    expect(computeFeeStatus(45000, 20000)).toBe("PARTIEL");
+    expect(computeFeeStatus(45000, 45000)).toBe("SOLDE");
+  });
+});

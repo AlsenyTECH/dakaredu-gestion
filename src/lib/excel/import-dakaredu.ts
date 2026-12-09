@@ -550,12 +550,15 @@ export async function commitDakarEduImport(
           classMap.set(item.className, classId);
         }
 
-        // Chercher élève existant (prénom + nom + date de naissance)
+        // Même élève = même prénom, même nom, même date de naissance (ou aucune) ET déjà inscrit
+        // dans la même classe cette année (réimport). Deux homonymes de classes différentes
+        // restent deux élèves distincts.
         const existingStudent = await tx.student.findFirst({
           where: {
             firstName: { equals: item.firstName, mode: "insensitive" },
             lastName: { equals: item.lastName, mode: "insensitive" },
-            birthDate: item.birthDate ?? undefined,
+            birthDate: item.birthDate ?? null,
+            enrollments: { some: { schoolYearId: schoolYear.id, classRoomId: classId } },
           },
         });
 

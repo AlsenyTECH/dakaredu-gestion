@@ -43,7 +43,7 @@ beforeAll(async () => {
       paymentMethod: "CHEQUE",
       externalRef: "0012345",
       chequeBank: "CBAO",
-      chequeIssuer: "M. DIENE",
+      chequeIssuer: "M. EMETTEUR",
       allocations: [{ feeScheduleId: find("FRAIS_GENERAUX", "FRAIS_GEN").id, amount: 60000 }],
     })
   );
@@ -92,7 +92,7 @@ describe("Bilan du jour", () => {
     expect(bilan.lines[0]).toMatchObject({ nom: studentLabel, classe: "5EME", designation: "SCOLARITE", mois: "OCTOBRE", montant: 45000 });
     expect(bilan.lines.map((l) => l.designation)).toEqual(["SCOLARITE", "SCOLARITE", "UNIFORME", "TRANSPORT", "FRAIS GENERAUX"]);
     expect(bilan.chequeRows).toEqual([
-      { numeroEtBanque: "0012345 CBAO", montant: 60000, emetteur: "M. DIENE", profit: studentLabel },
+      { numeroEtBanque: "0012345 CBAO", montant: 60000, emetteur: "M. EMETTEUR", profit: studentLabel },
     ]);
     expect(bilan.expenses).toHaveLength(1);
   });

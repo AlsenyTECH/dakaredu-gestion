@@ -43,8 +43,8 @@ export async function createTestEnrollment(opts: { transportMonthlyFee?: number;
   const student = await prisma.student.create({
     data: {
       matricule: `T-${Date.now()}-${counter}`,
-      firstName: "Jim",
-      lastName: opts.lastName ?? `DIENE${counter}`,
+      firstName: "Awa",
+      lastName: opts.lastName ?? `TESTE${counter}`,
       birthPlace: "Dakar",
       birthDate: new Date("2014-09-02T00:00:00Z"),
     },

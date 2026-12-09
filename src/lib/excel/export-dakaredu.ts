@@ -100,13 +100,13 @@ type CellValue = string | number | { formula: string; result?: number | string }
 
 /**
  * Classeur .xlsx à jour :
- *  1) « Feuille1 » : la fiche scolarité au format exact du fichier de l'école
- *  2) « Transport » : suivi des 10 mois de transport (absent de la fiche d'origine)
- *  3) « Journal des reçus » : tous les reçus émis par l'application
+ *  - kind « fiche » : « Feuille1 », la fiche scolarité au format exact du fichier de l'école ;
+ *  - kind « transport » : suivi des 10 mois de transport (absent de la fiche d'origine).
  */
 export async function generateDakarEduExcelWorkbook(
   schoolYearId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  kind: "fiche" | "transport" = "fiche"
 ): Promise<Buffer> {
   const schoolYear = await prisma.schoolYear.findUniqueOrThrow({
     where: { id: schoolYearId },
@@ -128,15 +128,6 @@ export async function generateDakarEduExcelWorkbook(
       { registrationDate: "asc" },
       { createdAt: "asc" },
     ],
-  });
-
-  const receipts = await prisma.receipt.findMany({
-    where: { enrollment: { schoolYearId } },
-    include: {
-      enrollment: { include: { student: true, classRoom: true } },
-      payment: { include: { cashier: true } },
-    },
-    orderBy: { issuedAt: "asc" },
   });
 
   const workbook = new ExcelJS.Workbook();
@@ -333,48 +324,9 @@ export async function generateDakarEduExcelWorkbook(
     col.width = i === 1 ? 23 : i < 7 ? 12.5 : 11.6;
   });
 
-  // =========================================================================
-  // FEUILLE 3 : Journal des reçus
-  // =========================================================================
-  const receiptSheet = workbook.addWorksheet("Journal des reçus");
-  const rHeaders = [
-    "N Reçu",
-    "Date",
-    "Reçu",
-    "Matricule",
-    "Prénoms",
-    "NOMS",
-    "Classes",
-    "Mode de paiement",
-    "Référence",
-    "Montant",
-    "Statut",
-    "Caissier",
-  ];
-  receiptSheet
-    .addRow(rHeaders)
-    .eachCell((cell) => styleOfficialCell(cell, { bold: true, header: true }));
-
-  for (const r of receipts) {
-    const row = receiptSheet.addRow([
-      r.receiptNumber,
-      formatDateFR(r.issuedAt),
-      r.receiptType === "TRANSPORT" ? "Transport" : "Scolarité",
-      r.enrollment.student.matricule,
-      r.enrollment.student.firstName,
-      r.enrollment.student.lastName,
-      r.enrollment.classRoom.name,
-      PAYMENT_METHOD_LABELS[r.payment.paymentMethod],
-      r.payment.externalRef || "",
-      r.amount,
-      r.status === "ANNULE" ? "Annulé" : "Valide",
-      r.payment.cashier?.name || "",
-    ]);
-    for (let c = 1; c <= rHeaders.length; c++) styleOfficialCell(row.getCell(c));
-  }
-  receiptSheet.columns.forEach((col, i) => {
-    col.width = i === 4 ? 23 : 14;
-  });
+  // La fiche de l'école ne contient que « Feuille1 » ; le transport est un fichier à part.
+  if (kind === "fiche") workbook.removeWorksheet(transportSheet.id);
+  else workbook.removeWorksheet(sheet.id);
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);
