@@ -4,17 +4,36 @@ import { prisma } from "@/lib/prisma";
 import { cancelPaymentAndReceipts, recordPaymentWithSeparatedReceipts } from "@/lib/domain/accounting";
 import { cancelExpense, createExpense } from "@/lib/domain/expenses";
 import { computeDailyBilan, type DailyBilan } from "@/lib/domain/bilan";
-import { generateBilanWorkbook } from "@/lib/excel/export-bilan";
+import { buildBilanWorkbook, generateBilanWorkbook } from "@/lib/excel/export-bilan";
+import { workbookToPreview } from "@/lib/excel/sheet-preview";
 import { createTestEnrollment, getTestUser } from "./helpers/fixtures";
 
-// Un jour neuf à chaque passage : la base de test est réutilisée.
-const year = 2100 + Math.floor(Math.random() * 800);
-const dayISO = `${year}-12-04`;
-const day = new Date(`${dayISO}T12:00:00Z`);
+// Un jour neuf à chaque passage : la base de test est réutilisée, on choisit une année
+// dont le 4 décembre et le 1er janvier n'ont encore aucune opération.
+let year = 0;
+let dayISO = "";
+let day = new Date();
 let bilan: DailyBilan;
 let studentLabel = "";
 
+async function isUnusedYear(y: number) {
+  const range = (d: string) => ({ gte: new Date(`${d}T00:00:00Z`), lt: new Date(`${d}T23:59:59Z`) });
+  const days = [`${y}-12-04`, `${y}-01-01`];
+  const counts = await Promise.all(
+    days.flatMap((d) => [
+      prisma.payment.count({ where: { paymentDate: range(d) } }),
+      prisma.expense.count({ where: { expenseDate: range(d) } }),
+    ])
+  );
+  return counts.every((n) => n === 0);
+}
+
 beforeAll(async () => {
+  do {
+    year = 2100 + Math.floor(Math.random() * 7000);
+  } while (!(await isUnusedYear(year)));
+  dayISO = `${year}-12-04`;
+  day = new Date(`${dayISO}T12:00:00Z`);
   const user = await getTestUser();
   const { schoolYear, enrollment, student, find } = await createTestEnrollment();
   studentLabel = `${student.firstName} ${student.lastName}`.toUpperCase();
@@ -121,6 +140,19 @@ describe("Bilan du jour", () => {
     expect(f2.getCell("C10").value).toBe(32500);
     expect(f2.getCell("B20").value).toBe("TOTAL");
     expect(result(f2.getCell("C20"))).toBe(32500);
+  });
+});
+
+describe("Aperçu du bilan Excel", () => {
+  it("montre exactement le contenu du fichier téléchargé", async () => {
+    const names = { responsable: "MR. DIAKHATE", caissier: "Mr.LOM" };
+    const preview = workbookToPreview(await buildBilanWorkbook(bilan, names));
+    const reloaded = new ExcelJS.Workbook();
+    const buf = await generateBilanWorkbook(bilan, names);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- types Buffer d'ExcelJS plus anciens que ceux de Node
+    await reloaded.xlsx.load(buf as any);
+    expect(preview).toEqual(workbookToPreview(reloaded));
+    expect(preview[0].rows.flat().some((c) => c?.text === studentLabel)).toBe(true);
   });
 });
 

@@ -768,6 +768,160 @@ a {
   }
 }
 
+
+/* ---------- Aperçus : bascule impression / Excel ---------- */
+.preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.preview-bar .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 6px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+.seg-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.6rem;
+  padding: 0.45rem 1.05rem;
+  border-radius: 4px;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+.seg-item:hover {
+  color: var(--ink);
+}
+.seg-item[aria-current="page"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.seg-item:focus-visible,
+.xl-tab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Aperçu d'un classeur Excel ---------- */
+/* La grille garde les couleurs d'Excel dans les deux thèmes : c'est le fichier tel qu'il s'ouvrira. */
+.xl {
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+  color: #000;
+}
+.xl-file {
+  padding: 0.55rem 0.9rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-strong);
+}
+.xl-scroll {
+  overflow: auto;
+  max-height: 75vh;
+}
+.xl-grid {
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: Calibri, Carlito, "IBM Plex Sans Variable", sans-serif;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.xl-grid td {
+  height: 21px;
+  padding: 1px 4px;
+  border: 1px solid #e1e1e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  font-variant-numeric: tabular-nums;
+}
+.xl-grid td.xl-b {
+  border: 1px solid #000;
+}
+.xl-grid th {
+  position: sticky;
+  background: #f3f3f3;
+  color: #555;
+  font-weight: 400;
+  font-size: 13px;
+  border: 1px solid #d4d4d4;
+}
+.xl-col {
+  top: 0;
+  z-index: 1;
+  height: 22px;
+}
+.xl-row {
+  left: 0;
+  text-align: center;
+}
+.xl-corner {
+  top: 0;
+  left: 0;
+  z-index: 2;
+}
+.xl-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 0.5rem;
+  background: #f3f3f3;
+  border-top: 1px solid #d4d4d4;
+}
+.xl-tab {
+  font: inherit;
+  font-size: 0.92rem;
+  padding: 0.4rem 1rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #444;
+  cursor: pointer;
+}
+.xl-tab[aria-selected="true"] {
+  background: #fff;
+  color: #1d6b3a;
+  font-weight: 700;
+  border-bottom-color: #1d6b3a;
+}
+
+/* ---------- Situation : choix de la portée ---------- */
+.scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+.scope-bar .field {
+  min-width: 18rem;
+  margin: 0;
+}
+.scope-empty {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--ink-2);
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+}
+
 @media print {
   .sidebar,
   .no-print {

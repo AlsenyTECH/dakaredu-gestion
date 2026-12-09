@@ -23,10 +23,10 @@ export function bilanFileName(day: string, ext = "xlsx") {
  * Feuil1 = paiements du jour (NOM PRENOMS, CLASSE, DESIGNATION, MOIS, MONTANT), total, signatures ;
  * Feuil2 = dépenses du jour.
  */
-export async function generateBilanWorkbook(
+export async function buildBilanWorkbook(
   bilan: DailyBilan,
   names: { responsable: string; caissier: string }
-): Promise<Buffer> {
+): Promise<ExcelJS.Workbook> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "DakarEDU";
 
@@ -127,6 +127,13 @@ export async function generateBilanWorkbook(
     c.border = BORDERS;
   });
 
-  const buf = await wb.xlsx.writeBuffer();
-  return Buffer.from(buf);
+  return wb;
+}
+
+export async function generateBilanWorkbook(
+  bilan: DailyBilan,
+  names: { responsable: string; caissier: string }
+): Promise<Buffer> {
+  const wb = await buildBilanWorkbook(bilan, names);
+  return Buffer.from(await wb.xlsx.writeBuffer());
 }

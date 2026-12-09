@@ -23,8 +23,9 @@ export default async function StudentsPage({
   const classes = await prisma.classRoom.findMany({
     where: { schoolYearId: schoolYear.id },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { name: true },
+    select: { id: true, name: true },
   });
+  const classId = classes.find((c) => c.name === classe)?.id;
 
   const where: Prisma.EnrollmentWhereInput = { schoolYearId: schoolYear.id };
   const and: Prisma.EnrollmentWhereInput[] = [];
@@ -73,6 +74,11 @@ export default async function StudentsPage({
           </p>
         </div>
         <div className="actions">
+          {classId && (
+            <Link className="btn" href={`/situation?portee=classe&classe=${classId}`}>
+              Situation de la classe
+            </Link>
+          )}
           <Link className="btn" href="/eleves/nouveau">
             Ajouter un élève
           </Link>

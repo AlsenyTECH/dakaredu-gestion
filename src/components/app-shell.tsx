@@ -20,6 +20,7 @@ const NAV: { group: string; items: { href: string; label: string }[] }[] = [
     items: [
       { href: "/recus", label: "Reçus" },
       { href: "/eleves", label: "Élèves" },
+      { href: "/situation", label: "Situation" },
       { href: "/transport", label: "Transport" },
       { href: "/fiche", label: "Fiche Excel" },
     ],

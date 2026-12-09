@@ -7,7 +7,10 @@ Caisse du Complexe académique DakarEDU, utilisée par le comptable au quotidien
 - **Reçus** : identiques au modèle Word de l'école (logo, mise en page, A4), avec tous les mois
   de l'année et la distinction « déjà payé » / « payé ce jour ». Historique et réimpression à tout moment.
 - **Dépenses** et **chèques** du jour.
-- **Bilan du jour** : identique au modèle Word, calculé automatiquement, imprimable et exportable en Excel.
+- **Bilan du jour** : identique au modèle Word, calculé automatiquement. Deux aperçus avant d'agir :
+  le document à imprimer et le fichier Excel (construit avec le classeur même qui est téléchargé).
+- **Situation de scolarité** d'un élève, d'une classe ou de toute l'école (frais généraux et mensualités :
+  versé, arriérés à la date du jour, reste de l'année), à imprimer ou à télécharger en Excel, avec aperçu.
 - **Fiche Excel** : téléchargée à jour au format exact de l'école (mêmes colonnes, mêmes en-têtes),
   plus la liste de transport.
 - **Transport** : rechercher un élève et le cocher comme abonné.

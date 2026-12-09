@@ -514,3 +514,206 @@ td.bl-val-big.bl-e {
   height: auto;
   min-height: 297mm;
 }
+
+/* ---------- Situation de scolarité (élève, classe, école) ---------- */
+/* Même identité que le bilan : Times, logo, cadres bleus. Le document s'écoule sur plusieurs pages. */
+.sit-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 12mm 14mm;
+  background: #fff;
+  color: #000;
+  font-family: "Times New Roman", "Liberation Serif", Times, serif;
+  font-size: 11pt;
+  line-height: 1.25;
+  box-sizing: border-box;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.sit-sheet * {
+  box-sizing: border-box;
+}
+.sit-landscape {
+  width: 297mm;
+  min-height: 210mm;
+}
+.sit-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8mm;
+}
+.sit-logo {
+  width: 46mm;
+  height: auto;
+}
+.sit-year {
+  padding: 2mm 3mm;
+  border: 0.9mm solid #4472c4;
+  font-weight: bold;
+  font-size: 10pt;
+  text-align: center;
+  white-space: nowrap;
+}
+.sit-title {
+  margin: 6mm 0 4mm;
+  padding: 2.5mm 4mm;
+  border: 0.9mm solid #4472c4;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2mm 8mm;
+  font-weight: bold;
+  font-size: 14pt;
+}
+.sit-subject {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 1mm 4mm;
+  margin: 0 0 5mm;
+  font-size: 12pt;
+}
+.sit-subject dt {
+  font-weight: bold;
+}
+.sit-subject dd {
+  margin: 0;
+}
+.sit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.sit-table th,
+.sit-table td {
+  border: 0.25mm solid #000;
+  padding: 1.2mm 2mm;
+  vertical-align: middle;
+}
+.sit-table thead th {
+  background: #dfe6f3;
+  font-weight: bold;
+  text-align: center;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sit-table .r {
+  text-align: right;
+  white-space: nowrap;
+}
+.sit-table .c {
+  text-align: center;
+}
+.sit-table tfoot td {
+  font-weight: bold;
+  background: #f2f2f2;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sit-table tr {
+  break-inside: avoid;
+}
+/* Mensualité échue non soldée : case grisée, lisible aussi en noir et blanc. */
+.sit-table td.sit-late {
+  background: #d9d9d9;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sit-compact {
+  font-size: 9pt;
+}
+.sit-compact th,
+.sit-compact td {
+  padding: 0.9mm 1.2mm;
+}
+.sit-compact thead th {
+  font-size: 8.5pt;
+}
+.sit-name {
+  white-space: nowrap;
+}
+.sit-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 5mm 0 0;
+  border: 0.25mm solid #000;
+}
+.sit-summary div {
+  padding: 2mm 3mm;
+  border-left: 0.25mm solid #000;
+}
+.sit-summary div:first-child {
+  border-left: 0;
+}
+.sit-summary dt {
+  font-size: 9.5pt;
+}
+.sit-summary dd {
+  margin: 0.5mm 0 0;
+  font-weight: bold;
+  font-size: 13pt;
+  font-variant-numeric: tabular-nums;
+}
+.sit-summary .sit-key {
+  background: #d9d9d9;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sit-h2 {
+  margin: 6mm 0 2mm;
+  font-size: 12pt;
+  font-weight: bold;
+}
+.sit-legend {
+  margin: 2.5mm 0 0;
+  font-size: 9pt;
+}
+.sit-legend i {
+  display: inline-block;
+  width: 4mm;
+  height: 3mm;
+  margin-right: 1.5mm;
+  vertical-align: -0.3mm;
+  background: #d9d9d9;
+  border: 0.25mm solid #000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sit-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8mm;
+  break-inside: avoid;
+}
+.sit-foot p {
+  margin: 0;
+}
+.sit-sign {
+  min-width: 60mm;
+  text-align: center;
+  font-weight: bold;
+}
+
+@media print {
+  @page sit-portrait {
+    size: A4 portrait;
+    margin: 10mm 12mm;
+  }
+  @page sit-landscape {
+    size: A4 landscape;
+    margin: 9mm 10mm;
+  }
+  .sit-sheet {
+    page: sit-portrait;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  .sit-landscape {
+    page: sit-landscape;
+  }
+  /* Le TOTAL de la classe n'apparaît qu'une fois, à la fin (pas en bas de chaque page). */
+  .sit-table tfoot {
+    display: table-row-group;
+  }
+}

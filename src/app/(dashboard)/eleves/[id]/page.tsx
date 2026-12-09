@@ -67,6 +67,9 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
           </p>
         </div>
         <div className="actions">
+          <Link className="btn btn-lg" href={`/situation?portee=eleve&eleve=${e.id}`}>
+            Situation de scolarité
+          </Link>
           <Link className="btn btn-primary btn-lg" href={`/caisse?eleve=${e.id}`}>
             Encaisser
           </Link>
