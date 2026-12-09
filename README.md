@@ -32,12 +32,11 @@ Pas d'inscription : la liste des élèves vient de la fiche Excel de l'école (p
 - Variables du projet Vercel : `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`.
 - Construction Vercel : `prisma generate && next build` (la base est déjà en place).
 
-Ancien hébergement, gardé en secours : https://dakaredu-caisse.netlify.app (même base, mêmes comptes).
-Sa construction (`npm run build:netlify`) applique le schéma (`prisma db push`, qui refuse toute
-perte de données), puis `prisma/deploy-init.ts` charge les données de reprise
-`prisma/private/initial-data.sql` **uniquement si la base ne contient encore aucun compte**,
-puis le seed complète l'année scolaire et les classes. Ce fichier de reprise contient des données
-d'élèves : il n'est jamais versionné (`.gitignore`).
+Ancienne adresse : https://dakaredu-caisse.netlify.app ne fait plus que rediriger vers Vercel
+(aucun accès à la base n'y est configuré).
+
+Les données de reprise (`prisma/private/initial-data.sql`, données d'élèves) ne sont jamais versionnées
+(`.gitignore`) ; `prisma/deploy-init.ts` ne les charge que dans une base encore vide.
 
 ## Développement local
 
