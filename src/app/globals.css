@@ -195,6 +195,9 @@ a {
   font-size: 0.82rem;
   color: var(--gold);
 }
+.icon-btn.nav-toggle {
+  display: none;
+}
 .nav {
   position: relative;
   display: flex;
@@ -803,7 +806,15 @@ a {
   cursor: pointer;
 }
 .month .m-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
   font-weight: 700;
+}
+.month .m-check {
+  flex: none;
+  color: var(--accent);
 }
 .month .m-state {
   font-size: 0.85rem;
@@ -899,6 +910,47 @@ a {
 /* ---------- Petits écrans ---------- */
 
 @media (max-width: 960px) {
+  .main {
+    padding: 1.5rem 1rem 3rem;
+  }
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .figure:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .cols-2,
+  .cols-side,
+  .form-grid,
+  .auth {
+    grid-template-columns: 1fr;
+  }
+  .auth-side {
+    border-right: 0;
+    border-bottom: 3px solid var(--gold);
+    padding: 1.5rem;
+  }
+}
+
+/* Écrans moyens (portable zoomé) : la barre latérale reste, en plus étroit */
+@media (max-width: 1180px) and (min-width: 761px) {
+  .shell {
+    grid-template-columns: 13.25rem minmax(0, 1fr);
+  }
+  .sidebar-brand img {
+    width: 3rem;
+  }
+  .sidebar-brand strong {
+    font-size: 0.95rem;
+  }
+  .main {
+    padding: 1.5rem 1.5rem 3rem;
+  }
+}
+
+/* Téléphone : barre en haut, menu repliable */
+@media (max-width: 760px) {
   .shell {
     grid-template-columns: 1fr;
   }
@@ -932,29 +984,50 @@ a {
     border-bottom-color: var(--gold);
     border-radius: 0;
   }
-  .main {
-    padding: 1.5rem 1rem 3rem;
+  .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    padding: 0.6rem 0 0.5rem;
   }
-  .figures {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .sidebar-brand {
+    padding: 0 0.9rem 0 1rem;
   }
-  .figure:nth-child(3) {
-    padding-left: 0;
-    border-left: 0;
+  .sidebar-brand img {
+    width: 2.6rem;
   }
-  .cols-2,
-  .cols-side,
-  .form-grid,
-  .auth {
-    grid-template-columns: 1fr;
+  .sidebar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-right: 0.6rem;
   }
-  .auth-side {
-    border-right: 0;
-    border-bottom: 3px solid var(--gold);
-    padding: 1.5rem;
+  .icon-btn.nav-toggle {
+    display: grid;
   }
-  .cash-amount {
-    font-size: 2.5rem;
+  .sidebar[data-open="true"] {
+    max-height: 100vh;
+    overflow-y: auto;
+  }
+  .sidebar-brand {
+    padding-bottom: 0;
+  }
+  .sidebar-foot {
+    flex-wrap: wrap;
+  }
+  .me-wrap {
+    flex-wrap: wrap;
+  }
+  .menu {
+    position: static;
+    flex-basis: 100%;
+    margin-top: 0.4rem;
+    animation: none;
+  }
+  .sidebar:not([data-open="true"]) .nav,
+  .sidebar:not([data-open="true"]) .sidebar-foot {
+    display: none;
   }
 }
 

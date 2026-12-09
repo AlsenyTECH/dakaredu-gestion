@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Check } from "lucide-react";
 import { api } from "@/lib/client/api";
 import { formatAmountPlain } from "@/lib/domain/formatters";
 import { StudentSearch, type SearchableStudent } from "./student-search";
@@ -88,7 +89,23 @@ export function CaisseClient({
   const [paymentDate, setPaymentDate] = useState(today);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ receipts: CreatedReceipt[]; total: number; name: string } | null>(null);
+  const [done, setDone] = useState<{
+    paymentId: string;
+    receipts: CreatedReceipt[];
+    total: number;
+    name: string;
+  } | null>(null);
+  // Cadre invisible qui charge les reçus du paiement et ouvre l'impression sans quitter la caisse
+  const printFrame = useRef<HTMLIFrameElement>(null);
+  const printPending = useRef(false);
+  const [printState, setPrintState] = useState<"idle" | "loading" | "ready">("idle");
+
+  function printNow() {
+    const w = printFrame.current?.contentWindow;
+    if (!w) return;
+    w.focus();
+    w.print();
+  }
   const idemKey = useRef(newKey());
   const annexCounter = useRef(0);
 
@@ -119,6 +136,18 @@ export function CaisseClient({
     });
   }
 
+  function pickMany(items: CaisseSchedule[]) {
+    setPicked((prev) => {
+      const next = { ...prev };
+      const all = items.every((s) => next[s.id] !== undefined);
+      for (const s of items) {
+        if (all) delete next[s.id];
+        else if (next[s.id] === undefined) next[s.id] = String(remaining(s));
+      }
+      return next;
+    });
+  }
+
   const groups = useMemo(() => {
     if (!student) return null;
     const by = (c: CaisseSchedule["category"]) => student.schedules.filter((s) => s.category === c);
@@ -145,6 +174,18 @@ export function CaisseClient({
     return out;
   }, [student, picked, annexes, rubrics]);
 
+  // Un reçu par type : Scolarité (frais généraux et mensualités), Transport, Autres paiements
+  const receiptCount = useMemo(() => {
+    if (!student) return 0;
+    const types = new Set<string>();
+    for (const sc of student.schedules) {
+      if (picked[sc.id] === undefined) continue;
+      types.add(sc.category === "TRANSPORT" ? "TRANSPORT" : "SCOLARITE");
+    }
+    if (annexes.length > 0) types.add("AUTRE");
+    return types.size;
+  }, [student, picked, annexes]);
+
   const total = lines.reduce((sum, l) => sum + (Number.isFinite(l.amount) ? l.amount : 0), 0);
   const invalidLine = lines.find((l) => !Number.isFinite(l.amount) || l.amount <= 0 || (l.max !== undefined && l.amount > l.max));
 
@@ -169,7 +210,7 @@ export function CaisseClient({
     }
     setBusy(true);
     try {
-      const data = await api<{ payment: { receipts: CreatedReceipt[] } }>("/api/payments", {
+      const data = await api<{ payment: { id: string; receipts: CreatedReceipt[] } }>("/api/payments", {
         body: {
           paymentMethod: method,
           paymentDate,
@@ -188,7 +229,10 @@ export function CaisseClient({
           })),
         },
       });
+      printPending.current = true;
+      setPrintState("loading");
       setDone({
+        paymentId: data.payment.id,
         receipts: data.payment.receipts,
         total,
         name: `${student.firstName} ${student.lastName}`,
@@ -207,25 +251,54 @@ export function CaisseClient({
       <header className="page-head">
         <div>
           <h1 className="h1">Encaisser</h1>
-          <p className="lead">Cherchez l&apos;élève, cochez ce qui est payé, puis imprimez le reçu.</p>
+          <p className="lead">Cherchez l&apos;élève, cochez un ou plusieurs mois, encaissez : le reçu s&apos;imprime aussitôt.</p>
         </div>
       </header>
 
       {done && (
         <div className="notice notice-ok section" role="status" style={{ marginBottom: "1.5rem" }}>
           <p className="strong" style={{ margin: 0 }}>
-            {formatAmountPlain(done.total)} F encaissés pour {done.name}.
+            {formatAmountPlain(done.total)} F encaissés pour {done.name}.{" "}
+            {printState === "loading"
+              ? "Préparation de l'impression…"
+              : done.receipts.length > 1
+                ? `${done.receipts.length} reçus envoyés à l'impression.`
+                : "Reçu envoyé à l'impression."}
           </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.75rem" }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={printNow}
+              disabled={printState !== "ready"}
+            >
+              {done.receipts.length > 1 ? "Imprimer à nouveau les reçus" : "Imprimer à nouveau le reçu"}
+            </button>
             {done.receipts.map((r) => (
-              <Link key={r.id} href={`/recus/${r.id}?imprimer=1`} className="btn btn-primary">
-                Imprimer le reçu {TYPE_LABEL[r.receiptType]} n° {r.receiptNumber}
+              <Link key={r.id} href={`/recus/${r.id}`} className="btn">
+                Voir le reçu {TYPE_LABEL[r.receiptType]} n° {r.receiptNumber}
               </Link>
             ))}
-            <button type="button" className="btn" onClick={() => selectStudent(null)}>
+            <button type="button" className="btn btn-quiet" onClick={() => selectStudent(null)}>
               Encaisser pour un autre élève
             </button>
           </div>
+          <iframe
+            key={done.paymentId}
+            ref={printFrame}
+            src={`/impression/paiement/${done.paymentId}`}
+            title="Reçus à imprimer"
+            aria-hidden
+            tabIndex={-1}
+            style={{ position: "fixed", right: 0, bottom: 0, width: 0, height: 0, border: 0 }}
+            onLoad={() => {
+              setPrintState("ready");
+              if (printPending.current) {
+                printPending.current = false;
+                printNow();
+              }
+            }}
+          />
         </div>
       )}
 
@@ -261,7 +334,14 @@ export function CaisseClient({
               {groups.general.length > 0 && (
                 <ScheduleGroup title="Frais généraux" items={groups.general} picked={picked} onToggle={toggle} />
               )}
-              <ScheduleGroup title="Mensualités" items={groups.scolarite} picked={picked} onToggle={toggle} />
+              <ScheduleGroup
+                title="Mensualités"
+                hint="Cochez autant de mois que les parents en paient : ils seront tous sur un seul reçu."
+                items={groups.scolarite}
+                picked={picked}
+                onToggle={toggle}
+                onPickMany={pickMany}
+              />
               {groups.transport.length > 0 ? (
                 <ScheduleGroup title="Transport" items={groups.transport} picked={picked} onToggle={toggle} />
               ) : (
@@ -377,6 +457,11 @@ export function CaisseClient({
                   </tfoot>
                 </table>
               )}
+              {receiptCount > 0 && (
+                <p className="small muted" style={{ margin: 0 }}>
+                  {receiptCount === 1 ? "Un seul reçu sera imprimé." : `${receiptCount} reçus seront imprimés (un par type de paiement).`}
+                </p>
+              )}
 
               <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
                 <legend className="label" style={{ marginBottom: "0.4rem" }}>
@@ -461,20 +546,43 @@ export function CaisseClient({
 
 function ScheduleGroup({
   title,
+  hint,
   items,
   picked,
   onToggle,
+  onPickMany,
 }: {
   title: string;
+  hint?: string;
   items: CaisseSchedule[];
   picked: Record<string, string>;
   onToggle: (s: CaisseSchedule) => void;
+  onPickMany?: (items: CaisseSchedule[]) => void;
 }) {
+  const open = items.filter((s) => s.status !== "EXONERE" && s.status !== "NON_APPLICABLE" && remaining(s) > 0);
+  const pickedCount = items.filter((s) => picked[s.id] !== undefined).length;
   return (
     <section>
-      <h2 className="h2" style={{ marginBottom: "0.6rem" }}>
-        {title}
-      </h2>
+      <div className="section-head" style={{ marginBottom: hint ? "0.2rem" : "0.6rem" }}>
+        <h2 className="h2">
+          {title}
+          {pickedCount > 1 && (
+            <span className="st st-accent" style={{ marginLeft: "0.6rem", verticalAlign: "middle" }}>
+              {pickedCount} mois cochés
+            </span>
+          )}
+        </h2>
+        {onPickMany && open.length > 1 && (
+          <button type="button" className="btn btn-sm" onClick={() => onPickMany(open)}>
+            {open.every((s) => picked[s.id] !== undefined) ? "Tout décocher" : "Cocher tous les mois restants"}
+          </button>
+        )}
+      </div>
+      {hint && (
+        <p className="small muted" style={{ margin: "0 0 0.6rem" }}>
+          {hint}
+        </p>
+      )}
       <div className="months">
         {items.map((s) => {
           const rest = remaining(s);
@@ -492,7 +600,10 @@ function ScheduleGroup({
               disabled={disabled}
               onClick={() => onToggle(s)}
             >
-              <span className="m-name">{s.label}</span>
+              <span className="m-name">
+                {s.label}
+                {picked[s.id] !== undefined && <Check size={16} aria-hidden className="m-check" />}
+              </span>
               <span className="m-state num">
                 {exempt
                   ? s.status === "EXONERE"

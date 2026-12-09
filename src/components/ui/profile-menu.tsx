@@ -49,7 +49,7 @@ export function ProfileMenu({ user }: { user: { name: string; username: string }
   }
 
   return (
-    <div ref={wrap} style={{ flex: 1, minWidth: 0, display: "flex" }}>
+    <div ref={wrap} className="me-wrap" style={{ flex: 1, minWidth: 0, display: "flex" }}>
       <button
         type="button"
         className="me"

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import QRCode from "qrcode";
 import { prisma } from "@/lib/prisma";
 import type { ReceiptSnapshotData } from "@/lib/receipts/types";
+import { receiptQrDataUrl } from "@/lib/receipts/print";
 import { ReceiptSheet } from "@/components/print/receipt-sheet";
 import { ReceiptActions } from "@/components/receipts/receipt-actions";
 import { formatDateFR } from "@/lib/domain/formatters";
@@ -35,12 +35,7 @@ export default async function ReceiptPage({
   if (!receipt) notFound();
 
   const snapshot = receipt.snapshotData as unknown as ReceiptSnapshotData;
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
-  const qrDataUrl = await QRCode.toDataURL(`${baseUrl}/verifier/${receipt.verificationToken}`, {
-    margin: 0,
-    width: 160,
-    errorCorrectionLevel: "M",
-  });
+  const qrDataUrl = await receiptQrDataUrl(receipt.verificationToken);
   const cancelled = receipt.status === "ANNULE";
   const siblings = receipt.payment.receipts.filter((r) => r.id !== receipt.id);
 

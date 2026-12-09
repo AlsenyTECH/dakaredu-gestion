@@ -106,6 +106,28 @@ describe("Encaissement mixte", () => {
   });
 });
 
+describe("Plusieurs mois à la fois", () => {
+  it("regroupe trois mensualités payées ensemble sur un seul reçu Scolarité", async () => {
+    const { schoolYear, find } = await createTestEnrollment();
+    const result = await pay({
+      schoolYearId: schoolYear.id,
+      paymentMethod: "ESPECES",
+      allocations: ["2026-10", "2026-11", "2026-12"].map((code) => ({
+        feeScheduleId: find("SCOLARITE", code).id,
+        amount: 45000,
+      })),
+    });
+    expect(result.receipts).toHaveLength(1);
+    expect(result.receipts[0].receiptType).toBe("SCOLARITE");
+    expect(result.receipts[0].amount).toBe(135000);
+    const snap = result.receipts[0].snapshotData as {
+      scolariteRows: { periodCode: string; paidTodayAmount: number }[];
+    };
+    const today = snap.scolariteRows.filter((r) => r.paidTodayAmount > 0).map((r) => r.periodCode);
+    expect(today).toEqual(["2026-10", "2026-11", "2026-12"]);
+  });
+});
+
 describe("Dépenses", () => {
   it("enregistre puis annule une dépense avec motif, sans la supprimer", async () => {
     const user = await getTestUser();
