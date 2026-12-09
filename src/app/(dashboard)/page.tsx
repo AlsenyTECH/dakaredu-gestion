@@ -117,14 +117,14 @@ export default async function DashboardPage() {
           </span>
         </p>
         <dl className="figures" style={{ margin: 0 }}>
-          <div className="figure">
+          <div className="figure fig-in">
             <dt>Recettes du jour</dt>
             <dd>
               {formatAmountPlain(bilan.totalRecettes)}
               <small>F</small>
             </dd>
           </div>
-          <div className="figure">
+          <div className="figure fig-mobile">
             <dt>Orange, Wave, virements</dt>
             <dd>
               {formatAmountPlain(bilan.orange + bilan.wave + bilan.virement)}
@@ -138,7 +138,7 @@ export default async function DashboardPage() {
               <small>F</small>
             </dd>
           </div>
-          <div className="figure">
+          <div className="figure fig-out">
             <dt>Dépenses du jour</dt>
             <dd>
               {formatAmountPlain(bilan.totalDepenses)}

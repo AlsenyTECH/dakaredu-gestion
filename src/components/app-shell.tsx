@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { ProfileMenu } from "./ui/profile-menu";
 import { ThemeToggle } from "./ui/theme-toggle";
 
 const NAV: { group: string; items: { href: string; label: string }[] }[] = [
@@ -49,15 +49,6 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const [leaving, setLeaving] = useState(false);
-
-  async function logout() {
-    setLeaving(true);
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
-    router.replace("/login");
-    router.refresh();
-  }
 
   return (
     <div className="shell">
@@ -86,16 +77,8 @@ export function AppShell({
           ))}
         </nav>
         <div className="sidebar-foot">
-          <Link href="/profil" className="who" style={{ textDecoration: "none" }}>
-            {user.name}
-            <small>Mon profil · {user.username}</small>
-          </Link>
-          <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap" }}>
-            <ThemeToggle />
-            <button type="button" className="btn btn-quiet btn-sm" onClick={logout} disabled={leaving}>
-              Se déconnecter
-            </button>
-          </div>
+          <ProfileMenu user={user} />
+          <ThemeToggle />
         </div>
       </aside>
       <main className="main" id="contenu">

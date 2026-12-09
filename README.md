@@ -24,12 +24,16 @@ Pas d'inscription : la liste des élèves vient de la fiche Excel de l'école (p
 
 ## En ligne
 
-- Adresse : https://dakaredu-caisse.netlify.app (Netlify, offre gratuite).
+- Adresse : https://dakaredu-caisse.vercel.app (Vercel, projet `dakaredu-caisse`).
+  Les fonctions tournent à Francfort (`fra1`, voir `vercel.json`), dans la même région que la base :
+  chaque requête reste en Europe, d'où des pages rapides même aux heures d'affluence.
 - Base : Neon, projet `dakaredu-gestion`, base `caisse` (région Francfort).
   La base `dakaredu_gestion` du même projet appartient à l'ancienne application ; elle n'est pas utilisée.
-- Variables du site Netlify : `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`.
+- Variables du projet Vercel : `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`.
+- Construction Vercel : `prisma generate && next build` (la base est déjà en place).
 
-La construction Netlify (`npm run build:netlify`) applique le schéma (`prisma db push`, qui refuse toute
+Ancien hébergement, gardé en secours : https://dakaredu-caisse.netlify.app (même base, mêmes comptes).
+Sa construction (`npm run build:netlify`) applique le schéma (`prisma db push`, qui refuse toute
 perte de données), puis `prisma/deploy-init.ts` charge les données de reprise
 `prisma/private/initial-data.sql` **uniquement si la base ne contient encore aucun compte**,
 puis le seed complète l'année scolaire et les classes. Ce fichier de reprise contient des données

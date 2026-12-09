@@ -1,5 +1,6 @@
 "use client";
 
+import { Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 function readTheme(): "light" | "dark" {
@@ -12,13 +13,17 @@ function subscribe(cb: () => void) {
   return () => obs.disconnect();
 }
 
+/** Bascule clair / sombre : une seule icône, le libellé reste pour les lecteurs d'écran. */
 export function ThemeToggle() {
   const theme = useSyncExternalStore(subscribe, readTheme, () => "light" as const);
   const next = theme === "dark" ? "light" : "dark";
+  const label = theme === "dark" ? "Passer au thème clair" : "Passer au thème sombre";
   return (
     <button
       type="button"
-      className="btn btn-quiet btn-sm"
+      className="icon-btn"
+      aria-label={label}
+      title={label}
       onClick={() => {
         document.documentElement.setAttribute("data-theme", next);
         try {
@@ -26,7 +31,7 @@ export function ThemeToggle() {
         } catch {}
       }}
     >
-      {theme === "dark" ? "Thème clair" : "Thème sombre"}
+      {theme === "dark" ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
     </button>
   );
 }
