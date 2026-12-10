@@ -843,6 +843,45 @@ a {
   background: var(--accent-soft);
 }
 
+/* Uniforme (caisse) : pack + articles au détail avec quantité */
+.month.uni-pack {
+  border-color: var(--gold);
+}
+.month.uni-item {
+  cursor: default;
+}
+.month.uni-item[data-picked="true"] {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+.uni-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+}
+.uni-stepper .num {
+  min-width: 1.5rem;
+  text-align: center;
+}
+.uni-stepper .icon-btn {
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+}
+.uni-stepper .icon-btn:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--sunken);
+}
+.uni-stepper .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* ---------- Dialogues ---------- */
 
 .dialog {

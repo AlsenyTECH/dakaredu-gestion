@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { buildUniformLines, getUniformPrices, type UniformSelectionItem } from "./uniform";
 import type {
   FeeCategory,
   FeeStatus,
@@ -167,6 +168,8 @@ export interface CreatePaymentInput {
   idempotencyKey?: string | null;
   allocations: AllocationRequestItem[];
   annexLines?: AnnexLineInput[];
+  /** Uniforme choisi à la caisse : les montants sont calculés ici, au tarif en vigueur. */
+  uniform?: { enrollmentId: string; items: UniformSelectionItem[] } | null;
   chequeBank?: string | null;
   chequeIssuer?: string | null;
 }
@@ -233,7 +236,18 @@ export async function recordPaymentWithSeparatedReceipts(
     }
   }
 
-  const annexInputs = input.annexLines ?? [];
+  const annexInputs: AnnexLineInput[] = [...(input.annexLines ?? [])];
+  if (input.uniform && input.uniform.items.length > 0) {
+    const prices = await getUniformPrices(tx);
+    for (const line of buildUniformLines(input.uniform.items, prices)) {
+      annexInputs.push({
+        enrollmentId: input.uniform.enrollmentId,
+        rubric: "UNIFORME",
+        label: line.label,
+        amount: line.amount,
+      });
+    }
+  }
   if (!input.allocations.length && !annexInputs.length) {
     throw new AccountingError("Veuillez sélectionner au moins une prestation à régler.");
   }

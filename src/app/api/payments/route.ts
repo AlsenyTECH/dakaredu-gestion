@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { UNIFORM_CODES, UNIFORM_MAX_QUANTITY } from "@/lib/domain/uniform";
 import { prisma } from "@/lib/prisma";
 import { requireSessionUser } from "@/lib/auth/session";
 import { recordPaymentWithSeparatedReceipts } from "@/lib/domain/accounting";
@@ -34,7 +35,6 @@ const createPaymentSchema = z.object({
         rubric: z.enum([
           "CANTINE",
           "CAMP",
-          "UNIFORME",
           "SCOLARITE_ANTERIEURE",
           "FASCICULES_ARRIERES",
           "UNIFORMES_ARRIERES",
@@ -46,6 +46,16 @@ const createPaymentSchema = z.object({
     )
     .max(20)
     .optional(),
+  // L'uniforme se choisit par articles : le prix vient du tarif, pas de la saisie.
+  uniform: z
+    .object({
+      enrollmentId: z.string().min(1),
+      items: z
+        .array(z.object({ code: z.enum(UNIFORM_CODES), quantity: z.number().int().min(1).max(UNIFORM_MAX_QUANTITY) }))
+        .max(UNIFORM_CODES.length * 2),
+    })
+    .optional()
+    .nullable(),
 });
 
 export async function POST(req: Request) {
@@ -84,6 +94,7 @@ export async function POST(req: Request) {
         chequeIssuer: d.chequeIssuer,
         allocations: d.allocations,
         annexLines: d.annexLines,
+        uniform: d.uniform,
       })
     );
 

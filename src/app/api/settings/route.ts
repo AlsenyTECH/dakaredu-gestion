@@ -9,6 +9,13 @@ import {
   setNextReceiptSequence,
   updateSettings,
 } from "@/lib/domain/settings";
+import {
+  UNIFORM_CODES,
+  getUniformPrices,
+  updateUniformPrices,
+  type UniformCode,
+  type UniformPrices,
+} from "@/lib/domain/uniform";
 
 const schema = z.object({
   bilanResponsableWord: z.string().trim().min(1).max(80).optional(),
@@ -16,6 +23,13 @@ const schema = z.object({
   bilanResponsableExcel: z.string().trim().min(1).max(80).optional(),
   bilanCaissierExcel: z.string().trim().min(1).max(80).optional(),
   nextReceiptSequence: z.number().int().min(1).max(9999).optional(),
+  uniformPrices: z
+    .object(
+      Object.fromEntries(
+        UNIFORM_CODES.map((c) => [c, z.number().int().positive("Chaque prix d'uniforme doit être supérieur à 0.")])
+      ) as Record<UniformCode, z.ZodNumber>
+    )
+    .optional(),
 });
 
 export async function GET() {
@@ -25,6 +39,7 @@ export async function GET() {
     return NextResponse.json({
       settings: await getSettings(),
       nextReceiptSequence: await getNextReceiptSequence(now),
+      uniformPrices: await getUniformPrices(),
     });
   } catch (err) {
     return handleApiError(err);
@@ -38,8 +53,9 @@ export async function PUT(req: Request) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Données invalides." }, { status: 400 });
     }
-    const { nextReceiptSequence, ...names } = parsed.data;
+    const { nextReceiptSequence, uniformPrices, ...names } = parsed.data;
     await updateSettings(names);
+    if (uniformPrices) await updateUniformPrices(uniformPrices as UniformPrices);
     if (nextReceiptSequence !== undefined) {
       await prisma.$transaction((tx) => setNextReceiptSequence(tx, new Date(), nextReceiptSequence));
     }

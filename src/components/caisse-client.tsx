@@ -3,9 +3,16 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, Minus, Plus } from "lucide-react";
 import { api } from "@/lib/client/api";
 import { formatAmountPlain } from "@/lib/domain/formatters";
+import {
+  UNIFORM_ITEMS,
+  UNIFORM_MAX_QUANTITY,
+  buildUniformLines,
+  type UniformCode,
+  type UniformPrices,
+} from "@/lib/domain/uniform-catalog";
 import { StudentSearch, type SearchableStudent } from "./student-search";
 
 export interface CaisseSchedule {
@@ -22,6 +29,8 @@ export interface CaisseStudent extends SearchableStudent {
   birthDate: string | null;
   hasTransport: boolean;
   schedules: CaisseSchedule[];
+  /** Uniforme déjà acheté cette année (paiements non annulés). */
+  uniformHistory: { label: string; date: string; receiptNumber: string | null }[];
 }
 
 type Method = "ESPECES" | "ORANGE_MONEY" | "WAVE" | "VIREMENT_BOA" | "CHEQUE";
@@ -67,11 +76,13 @@ function newKey() {
 export function CaisseClient({
   students,
   rubrics,
+  uniformPrices,
   today,
   initialStudentId,
 }: {
   students: CaisseStudent[];
   rubrics: { key: string; label: string }[];
+  uniformPrices: UniformPrices;
   today: string;
   initialStudentId: string | null;
 }) {
@@ -82,6 +93,8 @@ export function CaisseClient({
   // Montants choisis par échéance (feeScheduleId → texte saisi)
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [annexes, setAnnexes] = useState<AnnexDraft[]>([]);
+  // Uniforme : quantité par article (0 = non pris)
+  const [uniformQty, setUniformQty] = useState<Partial<Record<UniformCode, number>>>({});
   const [method, setMethod] = useState<Method>("ESPECES");
   const [reference, setReference] = useState("");
   const [chequeBank, setChequeBank] = useState("");
@@ -112,6 +125,7 @@ export function CaisseClient({
   function resetForm() {
     setPicked({});
     setAnnexes([]);
+    setUniformQty({});
     setMethod("ESPECES");
     setReference("");
     setChequeBank("");
@@ -158,6 +172,15 @@ export function CaisseClient({
     };
   }, [student]);
 
+  const uniformItems = useMemo(
+    () =>
+      UNIFORM_ITEMS.filter((i) => (uniformQty[i.code] ?? 0) > 0).map((i) => ({
+        code: i.code,
+        quantity: uniformQty[i.code] ?? 0,
+      })),
+    [uniformQty]
+  );
+
   const lines = useMemo(() => {
     if (!student) return [];
     const out: { key: string; label: string; amount: number; max?: number }[] = [];
@@ -171,8 +194,11 @@ export function CaisseClient({
       const r = rubrics.find((x) => x.key === a.rubric);
       out.push({ key: `annex-${a.key}`, label: r?.label ?? a.rubric, amount: parseAmount(a.amount) });
     }
+    buildUniformLines(uniformItems, uniformPrices).forEach((u, i) => {
+      out.push({ key: `uniform-${i}`, label: u.label.replace(/^UNIFORME – /, "Uniforme : "), amount: u.amount });
+    });
     return out;
-  }, [student, picked, annexes, rubrics]);
+  }, [student, picked, annexes, rubrics, uniformItems, uniformPrices]);
 
   // Un reçu par type : Scolarité (frais généraux et mensualités), Transport, Autres paiements
   const receiptCount = useMemo(() => {
@@ -182,9 +208,9 @@ export function CaisseClient({
       if (picked[sc.id] === undefined) continue;
       types.add(sc.category === "TRANSPORT" ? "TRANSPORT" : "SCOLARITE");
     }
-    if (annexes.length > 0) types.add("AUTRE");
+    if (annexes.length > 0 || uniformItems.length > 0) types.add("AUTRE");
     return types.size;
-  }, [student, picked, annexes]);
+  }, [student, picked, annexes, uniformItems]);
 
   const total = lines.reduce((sum, l) => sum + (Number.isFinite(l.amount) ? l.amount : 0), 0);
   const invalidLine = lines.find((l) => !Number.isFinite(l.amount) || l.amount <= 0 || (l.max !== undefined && l.amount > l.max));
@@ -227,6 +253,7 @@ export function CaisseClient({
             rubric: a.rubric,
             amount: parseAmount(a.amount),
           })),
+          uniform: uniformItems.length > 0 ? { enrollmentId: student.id, items: uniformItems } : null,
         },
       });
       printPending.current = true;
@@ -353,6 +380,15 @@ export function CaisseClient({
                 </p>
               )}
 
+              <UniformPicker
+                prices={uniformPrices}
+                quantities={uniformQty}
+                history={student.uniformHistory}
+                onChange={(code, qty) =>
+                  setUniformQty((q) => ({ ...q, [code]: Math.max(0, Math.min(UNIFORM_MAX_QUANTITY, qty)) }))
+                }
+              />
+
               <section>
                 <div className="section-head">
                   <h2 className="h2">Autres paiements</h2>
@@ -368,7 +404,7 @@ export function CaisseClient({
                 </div>
                 {annexes.length === 0 ? (
                   <p className="small faint" style={{ margin: 0 }}>
-                    Cantine, camp, uniforme, arriérés… : ils figurent sur un reçu à part et dans le bilan.
+                    Cantine, camp, arriérés… : ils figurent sur un reçu à part et dans le bilan.
                   </p>
                 ) : (
                   <div className="stack">
@@ -431,7 +467,7 @@ export function CaisseClient({
                       <tr key={l.key}>
                         <td style={{ paddingLeft: 0 }}>{l.label}</td>
                         <td className="r" style={{ paddingRight: 0, width: "8.5rem" }}>
-                          {l.key.startsWith("annex-") ? (
+                          {l.key.startsWith("annex-") || l.key.startsWith("uniform-") ? (
                             <span className="num">{Number.isFinite(l.amount) ? formatAmountPlain(l.amount) : "—"}</span>
                           ) : (
                             <input
@@ -616,6 +652,94 @@ function ScheduleGroup({
                       : formatAmountPlain(rest)}
               </span>
             </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function UniformPicker({
+  prices,
+  quantities,
+  history,
+  onChange,
+}: {
+  prices: UniformPrices;
+  quantities: Partial<Record<UniformCode, number>>;
+  history: CaisseStudent["uniformHistory"];
+  onChange: (code: UniformCode, quantity: number) => void;
+}) {
+  const packTaken = (quantities.PACK ?? 0) > 0;
+  const details = UNIFORM_ITEMS.filter((i) => i.code !== "PACK");
+  const detailCount = details.reduce((n, i) => n + (quantities[i.code] ?? 0), 0);
+  return (
+    <section aria-labelledby="uniforme-titre">
+      <div className="section-head" style={{ marginBottom: "0.2rem" }}>
+        <h2 className="h2" id="uniforme-titre">
+          Uniforme
+          {detailCount > 0 && (
+            <span className="st st-accent" style={{ marginLeft: "0.6rem", verticalAlign: "middle" }}>
+              {detailCount} article{detailCount > 1 ? "s" : ""} au détail
+            </span>
+          )}
+        </h2>
+      </div>
+      <p className="small muted" style={{ margin: "0 0 0.6rem" }}>
+        Le pack complet, ou les articles au détail : chacun sera écrit sur le reçu, au prix du tarif.
+      </p>
+      {history.length > 0 && (
+        <p className="notice small" style={{ margin: "0 0 0.6rem" }}>
+          Déjà acheté cette année :{" "}
+          {history
+            .map((h) => `${h.label} le ${h.date.split("-").reverse().join("/")}${h.receiptNumber ? ` (reçu n° ${h.receiptNumber})` : ""}`)
+            .join(" ; ")}
+          .
+        </p>
+      )}
+      <div className="months">
+        <button
+          type="button"
+          className="month uni-pack"
+          aria-pressed={packTaken}
+          onClick={() => onChange("PACK", packTaken ? 0 : 1)}
+        >
+          <span className="m-name">
+            Pack complet
+            {packTaken && <Check size={16} aria-hidden className="m-check" />}
+          </span>
+          <span className="m-state num">{formatAmountPlain(prices.PACK)}</span>
+        </button>
+        {details.map((item) => {
+          const qty = quantities[item.code] ?? 0;
+          return (
+            <div key={item.code} className="month uni-item" data-picked={qty > 0}>
+              <span className="m-name">{item.label}</span>
+              <span className="m-state num">{formatAmountPlain(prices[item.code])} l&apos;unité</span>
+              <div className="uni-stepper">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`${item.label} : un de moins`}
+                  disabled={qty === 0}
+                  onClick={() => onChange(item.code, qty - 1)}
+                >
+                  <Minus size={16} aria-hidden />
+                </button>
+                <span className="num strong" aria-live="polite" aria-label={`${item.label} : ${qty}`}>
+                  {qty}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`${item.label} : un de plus`}
+                  disabled={qty >= UNIFORM_MAX_QUANTITY}
+                  onClick={() => onChange(item.code, qty + 1)}
+                >
+                  <Plus size={16} aria-hidden />
+                </button>
+              </div>
+            </div>
           );
         })}
       </div>

@@ -28,7 +28,18 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
       schoolYear: true,
       feeSchedules: { orderBy: [{ category: "asc" }, { sortOrder: "asc" }] },
       receipts: { orderBy: { issuedAt: "desc" }, include: { payment: { select: { paymentMethod: true, paymentDate: true } } } },
-      annexLines: { where: { payment: { status: "VALIDE" } }, include: { payment: { select: { paymentDate: true } } } },
+      annexLines: {
+        where: { payment: { status: "VALIDE" } },
+        orderBy: { payment: { paymentDate: "asc" } },
+        include: {
+          payment: {
+            select: {
+              paymentDate: true,
+              receipts: { where: { receiptType: "AUTRE" }, select: { id: true, receiptNumber: true, enrollmentId: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!e) notFound();
@@ -46,6 +57,8 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
     .sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.sortOrder - b.sortOrder);
   const due = schedules.reduce((s, x) => s + Math.max(0, x.expectedAmount - x.paidAmount), 0);
   const paid = schedules.reduce((s, x) => s + x.paidAmount, 0);
+  const uniformLines = e.annexLines.filter((l) => l.rubric === "UNIFORME");
+  const otherLines = e.annexLines.filter((l) => l.rubric !== "UNIFORME");
 
   return (
     <div className="page">
@@ -133,7 +146,48 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
             </table>
           </div>
 
-          {e.annexLines.length > 0 && (
+          {uniformLines.length > 0 && (
+            <>
+              <h2 className="h2" style={{ margin: "2rem 0 0.75rem" }}>
+                Uniforme
+              </h2>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Article</th>
+                      <th>Date</th>
+                      <th>Reçu</th>
+                      <th className="r">Montant</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {uniformLines.map((l) => {
+                      const receipt = l.payment.receipts.find((r) => r.enrollmentId === e.id);
+                      return (
+                        <tr key={l.id}>
+                          <td>{l.label.replace(/^UNIFORME\s*[–-]?\s*/, "") || "Uniforme"}</td>
+                          <td className="num muted">{formatDateFR(l.payment.paymentDate)}</td>
+                          <td className="num">
+                            {receipt ? (
+                              <Link className="link" href={`/recus/${receipt.id}`}>
+                                {receipt.receiptNumber}
+                              </Link>
+                            ) : (
+                              <span className="faint">—</span>
+                            )}
+                          </td>
+                          <td className="r num">{formatAmountPlain(l.amount)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {otherLines.length > 0 && (
             <>
               <h2 className="h2" style={{ margin: "2rem 0 0.75rem" }}>
                 Autres paiements
@@ -141,7 +195,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
               <div className="table-wrap">
                 <table className="table">
                   <tbody>
-                    {e.annexLines.map((l) => (
+                    {otherLines.map((l) => (
                       <tr key={l.id}>
                         <td>{l.label || ANNEX_RUBRIC_LABELS[l.rubric]}</td>
                         <td className="num muted">{formatDateFR(l.payment.paymentDate)}</td>

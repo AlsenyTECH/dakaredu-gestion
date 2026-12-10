@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveSchoolYear } from "@/lib/domain/queries";
 import { todayISO } from "@/lib/domain/dates";
 import { ANNEX_RUBRIC_LABELS } from "@/lib/domain/constants";
+import { getUniformPrices } from "@/lib/domain/uniform";
 import { CaisseClient, type CaisseStudent } from "@/components/caisse-client";
 
 export const metadata: Metadata = { title: "Encaisser" };
@@ -38,6 +39,19 @@ export default async function CaissePage({
       transportZone: true,
       student: { select: { firstName: true, lastName: true, birthDate: true, birthPlace: true } },
       classRoom: { select: { name: true } },
+      annexLines: {
+        where: { rubric: "UNIFORME", payment: { status: "VALIDE" } },
+        orderBy: { payment: { paymentDate: "asc" } },
+        select: {
+          label: true,
+          payment: {
+            select: {
+              paymentDate: true,
+              receipts: { where: { receiptType: "AUTRE" }, select: { receiptNumber: true, enrollmentId: true } },
+            },
+          },
+        },
+      },
       feeSchedules: {
         orderBy: { sortOrder: "asc" },
         select: {
@@ -62,6 +76,11 @@ export default async function CaissePage({
     orderNumber: e.orderNumber,
     birthDate: e.student.birthDate ? e.student.birthDate.toISOString().slice(0, 10) : null,
     hasTransport: e.transportZone !== "AUCUN",
+    uniformHistory: e.annexLines.map((l) => ({
+      label: l.label.replace(/^UNIFORME\s*[–-]?\s*/, "") || "Uniforme",
+      date: l.payment.paymentDate.toISOString().slice(0, 10),
+      receiptNumber: l.payment.receipts.find((r) => r.enrollmentId === e.id)?.receiptNumber ?? null,
+    })),
     schedules: e.feeSchedules.map((s) => ({
       id: s.id,
       category: s.category,
@@ -73,12 +92,17 @@ export default async function CaissePage({
     })),
   }));
 
-  const rubrics = Object.entries(ANNEX_RUBRIC_LABELS).map(([key, label]) => ({ key, label }));
+  // L'uniforme a son propre bloc (articles au tarif) : il ne se saisit plus en montant libre.
+  const rubrics = Object.entries(ANNEX_RUBRIC_LABELS)
+    .filter(([key]) => key !== "UNIFORME")
+    .map(([key, label]) => ({ key, label }));
+  const uniformPrices = await getUniformPrices();
 
   return (
     <CaisseClient
       students={students}
       rubrics={rubrics}
+      uniformPrices={uniformPrices}
       today={todayISO()}
       initialStudentId={params.eleve ?? null}
     />
