@@ -6,7 +6,8 @@ import type { StudentInvoice } from "@/lib/domain/invoice-data";
 /**
  * Facture à date, reproduite d'après le modèle Word de l'école (facture.docx) :
  * même en-tête que le reçu de scolarité, tableau Prestations / Montant réglé / Date de règlement /
- * Total dû à date / Solde annuel.
+ * Total dû à date, arrêté au mois de la facture (scolarité puis transport).
+ * Au-delà de 13 lignes, le tableau se resserre pour que tout tienne sur une page A4.
  */
 export function InvoiceSheet({
   data,
@@ -48,13 +49,13 @@ export function InvoiceSheet({
         </p>
       </div>
 
+      <div className={invoice.rows.length > 13 ? "inv-flow inv-flow--compact" : "inv-flow"}>
       <table className="a4-table a4-table--scol a4-table--invoice">
         <colgroup>
-          <col style={{ width: "32.2%" }} />
-          <col style={{ width: "19.9%" }} />
-          <col style={{ width: "17.1%" }} />
-          <col style={{ width: "15.3%" }} />
-          <col style={{ width: "15.5%" }} />
+          <col style={{ width: "38.1%" }} />
+          <col style={{ width: "23.5%" }} />
+          <col style={{ width: "20.3%" }} />
+          <col style={{ width: "18.1%" }} />
         </colgroup>
         <thead>
           <tr className="a4-head">
@@ -62,7 +63,6 @@ export function InvoiceSheet({
             <th>Montant réglé</th>
             <th>Date de Règlement</th>
             <th>Total DU A date</th>
-            <th>Solde Annuel</th>
           </tr>
         </thead>
         <tbody>
@@ -72,12 +72,10 @@ export function InvoiceSheet({
               <td>{r.exempt ? "EXONERE" : amount(r.paid)}</td>
               <td>{r.paidDateLabel}</td>
               <td>{amount(r.dueToDate)}</td>
-              <td>{amount(r.annualBalance)}</td>
             </tr>
           ))}
           <tr>
             <td>&nbsp;</td>
-            <td />
             <td />
             <td />
             <td />
@@ -87,12 +85,11 @@ export function InvoiceSheet({
             <td>{formatAmountPlain(invoice.totals.paid)}</td>
             <td />
             <td>{formatAmountPlain(invoice.totals.dueToDate)}</td>
-            <td>{formatAmountPlain(invoice.totals.annualBalance)}</td>
           </tr>
         </tbody>
       </table>
 
-      <div className="a4-bank a4-bank--scol">
+      <div className="a4-bank">
         <p className="a4-bank-label">
           <span className="a4-underline">Références bancaires</span> :
         </p>
@@ -123,7 +120,8 @@ export function InvoiceSheet({
         </table>
       </div>
 
-      <div className="a4-compta a4-compta--scol">La comptabilité</div>
+      <div className="a4-compta">La comptabilité</div>
+      </div>
     </div>
   );
 }

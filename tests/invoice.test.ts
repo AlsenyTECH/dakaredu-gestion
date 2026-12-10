@@ -30,7 +30,7 @@ const year = [
 ];
 
 describe("Facture à date", () => {
-  it("liste frais généraux et mensualités, sans le transport", () => {
+  it("s'arrête au mois de la facture et ajoute le transport après la scolarité", () => {
     const inv = buildInvoice(year, "2026-12-08");
     expect(inv.rows.map((r) => r.label)).toEqual([
       "Frais Généraux",
@@ -38,17 +38,26 @@ describe("Facture à date", () => {
       "Scolarité Octobre 2026",
       "Scolarité Novembre 2026",
       "Scolarité Décembre 2026",
-      "Scolarité Janvier 2027",
+      "Transport Octobre 2026",
     ]);
   });
 
-  it("compte dû à date les mois commencés, et le solde annuel sur toute l'année", () => {
-    const inv = buildInvoice(year, "2026-12-08");
+  it("compte le reste dû de chaque mois commencé, dès le 1er du mois", () => {
+    const inv = buildInvoice(year, "2026-12-01");
     const by = Object.fromEntries(inv.rows.map((r) => [r.label, r]));
-    expect(by["Scolarité Octobre 2026"]).toMatchObject({ paid: 25000, paidDateLabel: "03/10/2026", dueToDate: 15000, annualBalance: 15000 });
-    expect(by["Scolarité Décembre 2026"]).toMatchObject({ paid: 0, paidDateLabel: "", dueToDate: 40000, annualBalance: 40000 });
-    expect(by["Scolarité Janvier 2027"]).toMatchObject({ dueToDate: 0, annualBalance: 40000 });
-    expect(inv.totals).toEqual({ paid: 125000, dueToDate: 95000, annualBalance: 135000 });
+    expect(by["Scolarité Octobre 2026"]).toMatchObject({ paid: 25000, paidDateLabel: "03/10/2026", dueToDate: 15000 });
+    expect(by["Scolarité Décembre 2026"]).toMatchObject({ paid: 0, paidDateLabel: "", dueToDate: 40000 });
+    expect(by["Transport Octobre 2026"]).toMatchObject({ paid: 0, dueToDate: 25000 });
+    expect(inv.totals).toEqual({ paid: 125000, dueToDate: 120000 });
+    expect(buildInvoice(year, "2026-11-30").rows.map((r) => r.label)).not.toContain("Scolarité Décembre 2026");
+  });
+
+  it("ignore le transport des élèves non abonnés", () => {
+    const rows = [
+      sched("SCOLARITE", "2026-10", "Scolarité Octobre 2026", 2, 40000),
+      sched("TRANSPORT", "2026-10", "TRANSPORT OCTOBRE 2026", 2, 0, [], "NON_APPLICABLE"),
+    ];
+    expect(buildInvoice(rows, "2026-12-08").rows.map((r) => r.label)).toEqual(["Scolarité Octobre 2026"]);
   });
 
   it("ignore les versements postérieurs à la date de la facture et les paiements annulés", () => {
@@ -60,13 +69,13 @@ describe("Facture à date", () => {
       ]),
     ];
     const inv = buildInvoice(rows, "2026-12-08");
-    expect(inv.rows[0]).toMatchObject({ paid: 20000, paidDateLabel: "05/11/2026", dueToDate: 20000, annualBalance: 20000 });
+    expect(inv.rows[0]).toMatchObject({ paid: 20000, paidDateLabel: "05/11/2026", dueToDate: 20000 });
   });
 
   it("marque un mois exonéré sans rien demander", () => {
     const rows = [sched("SCOLARITE", "2026-10", "Scolarité Octobre 2026", 2, 0, [], "EXONERE")];
     const inv = buildInvoice(rows, "2026-12-08");
-    expect(inv.rows[0]).toMatchObject({ exempt: true, dueToDate: 0, annualBalance: 0 });
+    expect(inv.rows[0]).toMatchObject({ exempt: true, dueToDate: 0 });
   });
 
   it("ajoute le cours de vacances seulement s'il concerne l'élève", () => {

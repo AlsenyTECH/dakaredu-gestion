@@ -62,8 +62,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         <div>
           <h1 className="h1">Factures à date</h1>
           <p className="lead">
-            La facture que l&apos;élève remet à ses parents : ce qui est réglé, ce qui est dû à la date choisie et le
-            solde de l&apos;année.
+            La facture que l&apos;élève remet à ses parents : scolarité et transport jusqu&apos;au mois de la date choisie,
+            ce qui est réglé et ce qui reste dû.
           </p>
         </div>
       </header>

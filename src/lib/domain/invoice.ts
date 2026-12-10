@@ -1,7 +1,7 @@
 /**
  * Facture à date remise à l'élève pour ses parents (modèle Word « Facture de Paiement »).
- * Pour chaque prestation de scolarité : ce qui est réglé (et quand), ce qui est dû à la date
- * de la facture (mois déjà commencés) et le solde sur l'année.
+ * Prestations échues à la date de la facture (frais généraux, cours de vacances, mensualités et
+ * transport des mois déjà commencés) : ce qui est réglé, quand, et ce qui reste dû.
  */
 
 export interface InvoiceScheduleInput {
@@ -20,19 +20,19 @@ export interface InvoiceRow {
   paid: number;
   /** Date du dernier règlement (JJ/MM/AAAA), vide si rien n'est réglé. */
   paidDateLabel: string;
-  /** Reste à payer sur cette prestation si elle est déjà échue à la date de la facture. */
+  /** Reste à payer sur cette prestation à la date de la facture. */
   dueToDate: number;
-  /** Reste à payer sur cette prestation pour l'année. */
-  annualBalance: number;
   exempt: boolean;
 }
 
 export interface Invoice {
   rows: InvoiceRow[];
-  totals: { paid: number; dueToDate: number; annualBalance: number };
+  totals: { paid: number; dueToDate: number };
 }
 
-const ORDER: Record<string, number> = { FRAIS_GENERAUX: 0, COURS_VACANCES: 1, SCOLARITE: 2 };
+const ORDER: Record<string, number> = { FRAIS_GENERAUX: 0, COURS_VACANCES: 1, SCOLARITE: 2, TRANSPORT: 3 };
+
+const MONTHS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 
 function dayLabel(d: Date) {
   const iso = d.toISOString().slice(0, 10);
@@ -43,6 +43,10 @@ function dayLabel(d: Date) {
 function labelOf(s: InvoiceScheduleInput) {
   if (s.category === "FRAIS_GENERAUX") return "Frais Généraux";
   if (s.category === "COURS_VACANCES") return "Cours de vacances";
+  if (s.category === "TRANSPORT") {
+    const [y, m] = s.periodCode.split("-");
+    return `Transport ${MONTHS[Number(m) - 1]} ${y}`;
+  }
   return s.periodLabel;
 }
 
@@ -52,6 +56,17 @@ export function buildInvoice(schedules: InvoiceScheduleInput[], day: string): In
   const selected = schedules
     .filter((s) => s.category in ORDER)
     .filter((s) => !(s.category === "COURS_VACANCES" && s.status === "NON_APPLICABLE"))
+    // Transport : seulement les mois d'abonnement (ou déjà réglés)
+    .filter(
+      (s) =>
+        !(
+          s.category === "TRANSPORT" &&
+          s.status === "NON_APPLICABLE" &&
+          !s.allocations.some((a) => a.paymentStatus === "VALIDE")
+        )
+    )
+    // Frais généraux et cours de vacances sont dus dès l'inscription ; un mois, dès le 1er du mois.
+    .filter((s) => (s.category !== "SCOLARITE" && s.category !== "TRANSPORT") || s.periodCode <= month)
     .sort((a, b) => ORDER[a.category] - ORDER[b.category] || a.sortOrder - b.sortOrder);
 
   const rows = selected.map<InvoiceRow>((s) => {
@@ -61,15 +76,11 @@ export function buildInvoice(schedules: InvoiceScheduleInput[], day: string): In
     const paid = counted.reduce((t, a) => t + a.amount, 0);
     const last = counted.reduce<Date | null>((d, a) => (!d || a.effectiveDate > d ? a.effectiveDate : d), null);
     const exempt = s.status === "EXONERE" && paid === 0;
-    const rest = Math.max(0, s.expectedAmount - paid);
-    // Frais généraux et cours de vacances sont dus dès l'inscription ; une mensualité, dès le début de son mois.
-    const isDue = s.category !== "SCOLARITE" || s.periodCode <= month;
     return {
       label: labelOf(s),
       paid,
       paidDateLabel: last ? dayLabel(last) : "",
-      dueToDate: exempt || !isDue ? 0 : rest,
-      annualBalance: exempt ? 0 : rest,
+      dueToDate: exempt ? 0 : Math.max(0, s.expectedAmount - paid),
       exempt,
     };
   });
@@ -79,7 +90,6 @@ export function buildInvoice(schedules: InvoiceScheduleInput[], day: string): In
     totals: {
       paid: rows.reduce((t, r) => t + r.paid, 0),
       dueToDate: rows.reduce((t, r) => t + r.dueToDate, 0),
-      annualBalance: rows.reduce((t, r) => t + r.annualBalance, 0),
     },
   };
 }

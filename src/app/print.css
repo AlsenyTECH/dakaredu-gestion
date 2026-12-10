@@ -718,7 +718,36 @@ td.bl-val-big.bl-e {
   }
 }
 
-/* Facture à date : tableau à 5 colonnes, plus large que celui du reçu (modèle facture.docx) */
-.a4-table--invoice {
+/* Facture à date (modèle facture.docx) : tableau, références bancaires et cadre « La comptabilité »
+   se suivent, car le nombre de lignes varie avec la date de la facture. */
+.inv-flow {
+  position: absolute;
+  left: 25mm;
+  top: 126.1mm;
+  width: 177mm;
+}
+.inv-flow .a4-table--invoice {
+  position: static;
   width: 159.9mm;
+}
+.inv-flow .a4-bank {
+  position: static;
+  margin-top: 18mm;
+  width: 177mm;
+}
+.inv-flow .a4-compta {
+  position: static;
+  margin: 12mm 0 0 83.4mm;
+  width: 68.9mm;
+  height: 18.3mm;
+}
+.inv-flow--compact .a4-table--invoice td {
+  height: 4.3mm;
+  font-size: 10.5pt;
+}
+.inv-flow--compact .a4-bank {
+  margin-top: 8mm;
+}
+.inv-flow--compact .a4-compta {
+  margin-top: 6mm;
 }
