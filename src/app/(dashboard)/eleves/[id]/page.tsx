@@ -80,6 +80,9 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
           </p>
         </div>
         <div className="actions">
+          <Link className="btn btn-lg" href={`/factures?portee=eleve&eleve=${e.id}`}>
+            Facture à date
+          </Link>
           <Link className="btn btn-lg" href={`/situation?portee=eleve&eleve=${e.id}`}>
             Situation de scolarité
           </Link>

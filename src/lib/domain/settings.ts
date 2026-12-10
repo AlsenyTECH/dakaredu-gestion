@@ -8,6 +8,8 @@ export const DEFAULT_SETTINGS = {
   bilanCaissiereWord: "MME DIALLO",
   bilanResponsableExcel: "MR. DIAKHATE",
   bilanCaissierExcel: "Mr.LOM",
+  /** « oui » : la rubrique Situation apparaît dans la barre latérale. Masquée par défaut. */
+  sidebarShowSituation: "non",
 };
 
 export type AppSettings = typeof DEFAULT_SETTINGS;

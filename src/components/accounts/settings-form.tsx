@@ -100,6 +100,20 @@ export function SettingsForm({
         </label>
       </section>
       <section className="panel panel-pad">
+        <h2 className="h2">Barre latérale</h2>
+        <label className="check" style={{ marginTop: "1rem" }}>
+          <input
+            type="checkbox"
+            checked={v.sidebarShowSituation === "oui"}
+            onChange={(e) => setV((x) => ({ ...x, sidebarShowSituation: e.target.checked ? "oui" : "non" }))}
+          />
+          <span>Afficher la rubrique « Situation » dans la barre latérale</span>
+        </label>
+        <p className="small muted" style={{ margin: "0.35rem 0 0" }}>
+          Masquée, la page reste accessible depuis le dossier de chaque élève.
+        </p>
+      </section>
+      <section className="panel panel-pad">
         <h2 className="h2">Tarif de l&apos;uniforme</h2>
         <p className="small muted" style={{ margin: "0.35rem 0 0" }}>
           La caisse applique ces prix automatiquement. Un changement vaut pour les prochains encaissements ; les reçus

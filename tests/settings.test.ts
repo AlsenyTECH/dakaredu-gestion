@@ -12,6 +12,13 @@ describe("Paramètres", () => {
     expect(s.bilanCaissierExcel).toBe("Mr.LOM");
   });
 
+  it("masque la rubrique Situation par défaut et l'affiche sur demande", async () => {
+    expect((await getSettings()).sidebarShowSituation).toBe("non");
+    await updateSettings({ sidebarShowSituation: "oui" });
+    expect((await getSettings()).sidebarShowSituation).toBe("oui");
+    await updateSettings({ sidebarShowSituation: "non" });
+  });
+
   it("enregistre un nom modifié", async () => {
     await updateSettings({ bilanCaissiereWord: "MME DIALLO FATOU" });
     expect((await getSettings()).bilanCaissiereWord).toBe("MME DIALLO FATOU");

@@ -22,6 +22,7 @@ const NAV: { group: string; items: { href: string; label: string }[] }[] = [
     items: [
       { href: "/recus", label: "Reçus" },
       { href: "/eleves", label: "Élèves" },
+      { href: "/factures", label: "Factures" },
       { href: "/situation", label: "Situation" },
       { href: "/transport", label: "Transport" },
       { href: "/fiche", label: "Fiche Excel" },
@@ -44,10 +45,13 @@ function isActive(pathname: string, href: string) {
 export function AppShell({
   user,
   schoolYearLabel,
+  hiddenHrefs = [],
   children,
 }: {
   user: { name: string; username: string };
   schoolYearLabel: string;
+  /** Rubriques masquées dans Paramètres (ex. « /situation »). */
+  hiddenHrefs?: string[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -85,7 +89,7 @@ export function AppShell({
           {NAV.map((g) => (
             <div key={g.group}>
               <div className="nav-group">{g.group}</div>
-              {g.items.map((it) => (
+              {g.items.filter((it) => !hiddenHrefs.includes(it.href)).map((it) => (
                 <Link
                   key={it.href}
                   href={it.href}

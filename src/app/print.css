@@ -717,3 +717,8 @@ td.bl-val-big.bl-e {
     display: table-row-group;
   }
 }
+
+/* Facture à date : tableau à 5 colonnes, plus large que celui du reçu (modèle facture.docx) */
+.a4-table--invoice {
+  width: 159.9mm;
+}

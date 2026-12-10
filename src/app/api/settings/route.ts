@@ -22,6 +22,7 @@ const schema = z.object({
   bilanCaissiereWord: z.string().trim().min(1).max(80).optional(),
   bilanResponsableExcel: z.string().trim().min(1).max(80).optional(),
   bilanCaissierExcel: z.string().trim().min(1).max(80).optional(),
+  sidebarShowSituation: z.enum(["oui", "non"]).optional(),
   nextReceiptSequence: z.number().int().min(1).max(9999).optional(),
   uniformPrices: z
     .object(
