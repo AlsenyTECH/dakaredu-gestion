@@ -207,6 +207,22 @@
   left: 25.4mm;
   top: 180mm;
 }
+/* Reçu antérieur : encadré sous le numéro du reçu. */
+.a4-retro {
+  position: absolute;
+  right: 22mm;
+  width: 62mm;
+  padding: 1.5mm 2mm;
+  border: 0.3mm solid #000;
+  font-size: 8.5pt;
+  line-height: 1.3;
+}
+.a4-retro--scol {
+  top: 94mm;
+}
+.a4-retro--other {
+  top: 100mm;
+}
 
 .a4-bank {
   position: absolute;

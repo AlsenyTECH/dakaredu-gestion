@@ -6,6 +6,8 @@ import { formatAmountPlain, formatDateFR } from "@/lib/domain/formatters";
 import { PAYMENT_METHOD_LABELS, ANNEX_RUBRIC_LABELS } from "@/lib/domain/constants";
 import { ReceiptTypeLabel } from "@/components/ui/receipt-bits";
 import { StudentEditForm } from "@/components/students/student-edit-form";
+import { RetroReceiptButton } from "@/components/students/retro-receipt-button";
+import { listRetroEvents } from "@/lib/domain/retro-receipts";
 
 export const metadata: Metadata = { title: "Dossier élève" };
 export const dynamic = "force-dynamic";
@@ -57,6 +59,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
     .sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.sortOrder - b.sortOrder);
   const due = schedules.reduce((s, x) => s + Math.max(0, x.expectedAmount - x.paidAmount), 0);
   const paid = schedules.reduce((s, x) => s + x.paidAmount, 0);
+  const retroEvents = await listRetroEvents(e.id);
   const uniformLines = e.annexLines.filter((l) => l.rubric === "UNIFORME");
   const otherLines = e.annexLines.filter((l) => l.rubric !== "UNIFORME");
 
@@ -227,7 +230,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                           {r.receiptNumber}
                         </Link>
                       </td>
-                      <td className="num">{formatDateFR(r.payment.paymentDate)}</td>
+                      <td className="num">{formatDateFR(r.issuedAt)}</td>
                       <td>
                         <ReceiptTypeLabel type={r.receiptType} cancelled={r.status === "ANNULE"} />
                       </td>
@@ -240,6 +243,47 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                 </tbody>
               </table>
             </div>
+          )}
+
+          {retroEvents.length > 0 && (
+            <>
+              <h2 className="h2" style={{ margin: "2rem 0 0.25rem" }}>
+                Paiements antérieurs à l&apos;application
+              </h2>
+              <p className="small muted" style={{ margin: "0 0 0.75rem" }}>
+                Versements repris de la fiche Excel. En cas de reçu papier perdu, établissez un reçu de remplacement
+                (série A, daté du jour du versement).
+              </p>
+              <div className="table-wrap">
+                <table className="table">
+                  <tbody>
+                    {retroEvents.map((ev) => (
+                      <tr key={`${ev.day}-${ev.receiptType}`}>
+                        <td className="num">{ev.day.split("-").reverse().join("-")}</td>
+                        <td>
+                          {ev.labels.join(", ")}
+                          {ev.receiptType === "TRANSPORT" && (
+                            <span className="small muted" style={{ display: "block" }}>
+                              Transport
+                            </span>
+                          )}
+                        </td>
+                        <td className="r num">{formatAmountPlain(ev.total)}</td>
+                        <td className="r">
+                          {ev.receiptId ? (
+                            <Link className="row-link num" href={`/recus/${ev.receiptId}`}>
+                              {ev.receiptNumber}
+                            </Link>
+                          ) : (
+                            <RetroReceiptButton enrollmentId={e.id} day={ev.day} receiptType={ev.receiptType} />
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
 

@@ -206,7 +206,7 @@ type StudentBlock = {
   birthPlace: string;
 };
 
-function buildStudentBlock(enrollment: {
+export function buildStudentBlock(enrollment: {
   student: { matricule: string; firstName: string; lastName: string; birthDate: Date | null; birthPlace: string | null };
   classRoom: { name: string };
 }): StudentBlock {
@@ -608,6 +608,9 @@ export async function cancelPaymentAndReceipts(
   }
   if (payment.status === "ANNULE") {
     throw new AccountingError("Ce paiement a déjà été annulé.");
+  }
+  if (payment.paymentMethod === "REPRISE_EXCEL") {
+    throw new AccountingError("Un paiement repris de la fiche Excel ne s'annule pas.");
   }
 
   await tx.payment.update({

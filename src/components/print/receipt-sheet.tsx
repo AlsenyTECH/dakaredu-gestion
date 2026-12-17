@@ -75,6 +75,21 @@ export function ReceiptSheet({
         <i>Reçu numéro&nbsp; : {snapshot.receiptNumber}</i>
       </div>
       {!isScolarite && <div className="a4-date a4-date--other">{snapshot.dateHeaderText}</div>}
+      {snapshot.retro && (
+        <div className={isScolarite ? "a4-retro a4-retro--scol" : "a4-retro a4-retro--other"}>
+          <b>Reçu de remplacement</b>
+          <br />
+          Paiement du {snapshot.retro.paymentDateText}, antérieur à l&apos;application
+          <br />
+          Établi le {snapshot.retro.establishedOnText}
+          {snapshot.retro.paperReceiptRef && (
+            <>
+              <br />
+              Reçu papier n° {snapshot.retro.paperReceiptRef}
+            </>
+          )}
+        </div>
+      )}
 
       {/* Tableau */}
       {isScolarite ? <ScolariteTable snapshot={snapshot} amount={amount} /> : <SimpleTable snapshot={snapshot} />}

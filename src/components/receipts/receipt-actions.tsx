@@ -7,11 +7,13 @@ import { api } from "@/lib/client/api";
 export function ReceiptActions({
   paymentId,
   cancelled,
+  cancellable = true,
   autoPrint,
   receiptCount,
 }: {
   paymentId: string;
   cancelled: boolean;
+  cancellable?: boolean;
   autoPrint: boolean;
   receiptCount: number;
 }) {
@@ -50,7 +52,7 @@ export function ReceiptActions({
       <button type="button" className="btn btn-primary btn-lg" onClick={() => window.print()}>
         Imprimer
       </button>
-      {!cancelled && (
+      {!cancelled && cancellable && (
         <button type="button" className="btn btn-danger btn-lg" onClick={() => dialog.current?.showModal()}>
           Annuler le paiement
         </button>

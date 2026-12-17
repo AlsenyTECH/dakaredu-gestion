@@ -37,7 +37,9 @@ export default async function ReceiptPage({
   const snapshot = receipt.snapshotData as unknown as ReceiptSnapshotData;
   const qrDataUrl = await receiptQrDataUrl(receipt.verificationToken);
   const cancelled = receipt.status === "ANNULE";
-  const siblings = receipt.payment.receipts.filter((r) => r.id !== receipt.id);
+  // Reçu antérieur : rattaché au paiement repris de la fiche, qui ne s'annule pas.
+  const isRetro = receipt.payment.paymentMethod === "REPRISE_EXCEL";
+  const siblings = isRetro ? [] : receipt.payment.receipts.filter((r) => r.id !== receipt.id);
 
   return (
     <div className="page" style={{ maxWidth: "none" }}>
@@ -55,6 +57,8 @@ export default async function ReceiptPage({
               {receipt.payment.cancelledBy ? ` par ${receipt.payment.cancelledBy.name}` : ""} — motif :{" "}
               {receipt.payment.cancelReason}
             </p>
+          ) : isRetro ? (
+            <p className="lead">Reçu de remplacement d&apos;un paiement antérieur à l&apos;application.</p>
           ) : (
             siblings.length > 0 && (
               <p className="lead">
@@ -74,6 +78,7 @@ export default async function ReceiptPage({
         <ReceiptActions
           paymentId={receipt.paymentId}
           cancelled={cancelled}
+          cancellable={!isRetro}
           autoPrint={imprimer === "1"}
           receiptCount={receipt.payment.receipts.length}
         />
