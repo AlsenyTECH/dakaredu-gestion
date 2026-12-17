@@ -39,6 +39,7 @@ const createPaymentSchema = z.object({
           "FASCICULES_ARRIERES",
           "UNIFORMES_ARRIERES",
           "BEFEM_ARRIERES",
+          "AUTRE",
         ]),
         label: z.string().max(80).optional().nullable(),
         amount: z.number().int().positive("Le montant doit être supérieur à 0."),

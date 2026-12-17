@@ -248,11 +248,16 @@ export function CaisseClient({
             feeScheduleId,
             amount: parseAmount(v),
           })),
-          annexLines: annexes.map((a) => ({
-            enrollmentId: student.id,
-            rubric: a.rubric,
-            amount: parseAmount(a.amount),
-          })),
+          // Une rubrique ajoutée dans Paramètres arrive sous la clé « AUTRE:<nom> ».
+          annexLines: annexes.map((a) => {
+            const custom = a.rubric.startsWith("AUTRE:") ? a.rubric.slice("AUTRE:".length) : null;
+            return {
+              enrollmentId: student.id,
+              rubric: custom !== null ? "AUTRE" : a.rubric,
+              label: custom,
+              amount: parseAmount(a.amount),
+            };
+          }),
           uniform: uniformItems.length > 0 ? { enrollmentId: student.id, items: uniformItems } : null,
         },
       });

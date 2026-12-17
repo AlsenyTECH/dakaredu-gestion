@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client/api";
-import type { AppSettings } from "@/lib/domain/settings";
+import type { AppSettings, RubricLists } from "@/lib/domain/settings";
+import { normalizeRubricList } from "@/lib/domain/rubric-lists";
 import { UNIFORM_ITEMS, type UniformPrices } from "@/lib/domain/uniform-catalog";
 
 export function SettingsForm({
@@ -11,11 +12,13 @@ export function SettingsForm({
   nextSequence,
   prefix,
   uniformPrices,
+  rubricLists,
 }: {
   settings: AppSettings;
   nextSequence: number;
   prefix: string;
   uniformPrices: UniformPrices;
+  rubricLists: RubricLists;
 }) {
   const router = useRouter();
   const [v, setV] = useState(settings);
@@ -23,6 +26,8 @@ export function SettingsForm({
   const [prices, setPrices] = useState<Record<string, string>>(
     Object.fromEntries(UNIFORM_ITEMS.map((i) => [i.code, String(uniformPrices[i.code])]))
   );
+  const [incomeRubrics, setIncomeRubrics] = useState(rubricLists.otherIncomeRubrics.join("\n"));
+  const [annexRubrics, setAnnexRubrics] = useState(rubricLists.customAnnexRubrics.join("\n"));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof AppSettings) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -45,11 +50,30 @@ export function SettingsForm({
       }
       nextPrices[item.code] = p;
     }
+    let otherIncomeRubrics: string[];
+    let customAnnexRubrics: string[];
+    try {
+      otherIncomeRubrics = normalizeRubricList(incomeRubrics.split("\n"));
+      customAnnexRubrics = normalizeRubricList(annexRubrics.split("\n"));
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+      return;
+    }
+    if (otherIncomeRubrics.length === 0) {
+      setMsg({ ok: false, text: "Gardez au moins une rubrique pour les autres recettes." });
+      return;
+    }
     setBusy(true);
     try {
       await api("/api/settings", {
         method: "PUT",
-        body: { ...v, uniformPrices: nextPrices, ...(n !== nextSequence ? { nextReceiptSequence: n } : {}) },
+        body: {
+          ...v,
+          uniformPrices: nextPrices,
+          otherIncomeRubrics,
+          customAnnexRubrics,
+          ...(n !== nextSequence ? { nextReceiptSequence: n } : {}),
+        },
       });
       setMsg({ ok: true, text: "Paramètres enregistrés." });
       router.refresh();
@@ -111,6 +135,38 @@ export function SettingsForm({
         </label>
         <p className="small muted" style={{ margin: "0.35rem 0 0" }}>
           Masquée, la page reste accessible depuis le dossier de chaque élève.
+        </p>
+      </section>
+      <section className="panel panel-pad">
+        <h2 className="h2">Rubriques</h2>
+        <p className="small muted" style={{ margin: "0.35rem 0 0" }}>
+          Une rubrique par ligne. Retirer une rubrique ne change pas les reçus déjà émis.
+        </p>
+        <div className="form-grid" style={{ marginTop: "1rem" }}>
+          <label className="field">
+            <span>Autres recettes (hors élèves)</span>
+            <textarea
+              className="input"
+              rows={6}
+              value={incomeRubrics}
+              onChange={(e) => setIncomeRubrics(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Autres paiements des élèves</span>
+            <textarea
+              className="input"
+              rows={6}
+              value={annexRubrics}
+              onChange={(e) => setAnnexRubrics(e.target.value)}
+              placeholder={"Ex. Fournitures scolaires\nSortie pédagogique"}
+            />
+          </label>
+        </div>
+        <p className="small muted" style={{ margin: "0.75rem 0 0" }}>
+          Les autres paiements des élèves s&apos;ajoutent à cantine, camp et arriérés dans la caisse. Au bilan du
+          jour, les autres recettes forment la rubrique H et les autres paiements des élèves la ligne « Autres
+          prestations » de C.
         </p>
       </section>
       <section className="panel panel-pad">

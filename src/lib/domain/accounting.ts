@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { findRubric } from "./rubric-lists";
+import { getRubricLists } from "./settings";
 import { buildUniformLines, getUniformPrices, type UniformSelectionItem } from "./uniform";
 import type {
   FeeCategory,
@@ -267,6 +269,18 @@ export async function recordPaymentWithSeparatedReceipts(
     if (!(line.rubric in ANNEX_RUBRIC_LABELS)) {
       throw new AccountingError("Rubrique inconnue.");
     }
+  }
+  // Rubrique ajoutée dans Paramètres : son nom doit figurer dans la liste ; on garde son écriture officielle.
+  if (annexInputs.some((l) => l.rubric === "AUTRE")) {
+    const { customAnnexRubrics } = await getRubricLists(tx);
+    annexInputs.forEach((line, i) => {
+      if (line.rubric !== "AUTRE") return;
+      const name = line.label ? findRubric(customAnnexRubrics, line.label) : undefined;
+      if (!name) {
+        throw new AccountingError(`Rubrique inconnue : « ${line.label?.trim() || "sans nom"} ». Ajoutez-la dans Paramètres.`);
+      }
+      annexInputs[i] = { ...line, label: name };
+    });
   }
 
   const scheduleIds = Array.from(mergedMap.keys());

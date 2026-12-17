@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveSchoolYear } from "@/lib/domain/queries";
 import { todayISO } from "@/lib/domain/dates";
 import { ANNEX_RUBRIC_LABELS } from "@/lib/domain/constants";
+import { getRubricLists } from "@/lib/domain/settings";
 import { getUniformPrices } from "@/lib/domain/uniform";
 import { CaisseClient, type CaisseStudent } from "@/components/caisse-client";
 
@@ -93,9 +94,14 @@ export default async function CaissePage({
   }));
 
   // L'uniforme a son propre bloc (articles au tarif) : il ne se saisit plus en montant libre.
-  const rubrics = Object.entries(ANNEX_RUBRIC_LABELS)
-    .filter(([key]) => key !== "UNIFORME" && key !== "AUTRE")
-    .map(([key, label]) => ({ key, label }));
+  const { customAnnexRubrics } = await getRubricLists();
+  const rubrics = [
+    ...Object.entries(ANNEX_RUBRIC_LABELS)
+      .filter(([key]) => key !== "UNIFORME" && key !== "AUTRE")
+      .map(([key, label]) => ({ key, label })),
+    // Rubriques ajoutées dans Paramètres
+    ...customAnnexRubrics.map((name) => ({ key: `AUTRE:${name}`, label: name.toUpperCase() })),
+  ];
   const uniformPrices = await getUniformPrices();
 
   return (
