@@ -42,4 +42,11 @@ describe("Listes de rubriques", () => {
     expect((await getRubricLists()).customAnnexRubrics).toEqual(["Fournitures"]);
     await updateRubricLists({ customAnnexRubrics: [] });
   });
+
+  it("n'enregistre rien si l'une des deux listes est refusée", async () => {
+    await expect(
+      updateRubricLists({ otherIncomeRubrics: ["Seulement ceci"], customAnnexRubrics: ["x".repeat(61)] })
+    ).rejects.toThrow(RubricListError);
+    expect((await getRubricLists()).otherIncomeRubrics).toEqual(DEFAULT_OTHER_INCOME_RUBRICS);
+  });
 });

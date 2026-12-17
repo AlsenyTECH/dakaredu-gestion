@@ -150,7 +150,8 @@ export async function generateDakarEduExcelWorkbook(
 
     // N° de reçus : numéros historiques du fichier + reçus Scolarité émis par l'application
     const appReceipts = enr.receipts
-      .filter((r) => r.receiptType === "SCOLARITE")
+      // Les reçus de remplacement (série A) ne sont pas des reçus de la fiche.
+      .filter((r) => r.receiptType === "SCOLARITE" && !r.receiptNumber.startsWith("A-"))
       .map((r) => r.receiptNumber);
     const legacyReceipts = (enr.legacyReceiptRaw ?? "")
       .split(",")

@@ -95,6 +95,8 @@ describe("Bilan du jour : recettes hors élèves et autres prestations", () => {
     expect(bilan.autresPrestations).toBe(3000);
     expect(bilan.totalAnnexes).toBe(3000);
     expect(bilan.totalRecettes).toBe(173000);
+    // 1 paiement d'élève + 2 recettes valides
+    expect(bilan.paymentCount).toBe(3);
   });
 
   it("range le chèque en G avec son payeur et déduit ce qui n'est pas en espèces", () => {

@@ -24,7 +24,7 @@ export default async function ReceiptsPage({
   const jour = sp.jour && /^\d{4}-\d{2}-\d{2}$/.test(sp.jour) ? sp.jour : "";
   const type =
     sp.type === "SCOLARITE" || sp.type === "TRANSPORT" || sp.type === "AUTRE" || sp.type === "RECETTE" ? sp.type : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = Math.min(200, Math.max(1, Math.floor(Number(sp.page)) || 1));
   const words = q.split(/\s+/).filter(Boolean);
   const range = jour ? dayRangeUTC(jour) : null;
 

@@ -96,9 +96,13 @@ export async function getRubricLists(db: SettingsReader = prisma): Promise<Rubri
 }
 
 export async function updateRubricLists(patch: Partial<RubricLists>) {
-  for (const key of Object.keys(RUBRIC_LIST_DEFAULTS) as (keyof RubricLists)[]) {
-    if (patch[key] === undefined) continue;
-    const value = JSON.stringify(normalizeRubricList(patch[key]));
-    await prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
-  }
+  // Toutes les listes sont vérifiées avant d'écrire : une liste refusée n'enregistre rien.
+  const writes = (Object.keys(RUBRIC_LIST_DEFAULTS) as (keyof RubricLists)[])
+    .filter((key) => patch[key] !== undefined)
+    .map((key) => ({ key, value: JSON.stringify(normalizeRubricList(patch[key])) }));
+  await prisma.$transaction(
+    writes.map(({ key, value }) =>
+      prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } })
+    )
+  );
 }

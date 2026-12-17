@@ -152,7 +152,7 @@ export async function computeDailyBilan(day: string): Promise<DailyBilan> {
     lines: [],
     expenses: [],
     chequeRows: [],
-    paymentCount: payments.length,
+    paymentCount: payments.length + otherIncomes.length,
   };
 
   const nonCash: Partial<Record<PaymentMethod, keyof DailyBilan>> = {
