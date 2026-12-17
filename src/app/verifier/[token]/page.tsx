@@ -8,17 +8,26 @@ export const dynamic = "force-dynamic";
 /** Page publique (QR code du reçu) : elle ne montre que le numéro, le montant, la date et l'état. */
 export default async function VerifyReceiptPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const receipt = /^[A-Za-z0-9_-]{10,64}$/.test(token)
+  const valid = /^[A-Za-z0-9_-]{10,64}$/.test(token);
+  // Reçu d'un élève (dont les reçus antérieurs), sinon reçu d'une recette hors élèves.
+  const studentReceipt = valid
     ? await prisma.receipt.findUnique({
         where: { verificationToken: token },
-        select: {
-          receiptNumber: true,
-          amount: true,
-          status: true,
-          payment: { select: { paymentDate: true } },
-        },
+        select: { receiptNumber: true, amount: true, status: true, issuedAt: true },
       })
     : null;
+  const incomeReceipt =
+    valid && !studentReceipt
+      ? await prisma.otherIncome.findUnique({
+          where: { verificationToken: token },
+          select: { receiptNumber: true, amount: true, status: true, incomeDate: true },
+        })
+      : null;
+  const receipt = studentReceipt
+    ? { ...studentReceipt, date: studentReceipt.issuedAt, active: studentReceipt.status === "ACTIF" }
+    : incomeReceipt
+      ? { ...incomeReceipt, date: incomeReceipt.incomeDate, active: incomeReceipt.status === "VALIDE" }
+      : null;
 
   return (
     <main className="auth-form" style={{ minHeight: "100vh" }}>
@@ -33,8 +42,8 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
           </p>
         ) : (
           <>
-            <p className={`notice ${receipt.status === "ACTIF" ? "notice-ok" : "notice-danger"}`} style={{ marginTop: "1rem" }}>
-              {receipt.status === "ACTIF"
+            <p className={`notice ${receipt.active ? "notice-ok" : "notice-danger"}`} style={{ marginTop: "1rem" }}>
+              {receipt.active
                 ? "Reçu authentique, enregistré dans la comptabilité de l'école."
                 : "Ce reçu a été annulé par la comptabilité."}
             </p>
@@ -45,7 +54,7 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <dt className="muted">Date du paiement</dt>
-                <dd className="num" style={{ margin: 0 }}>{formatDateFR(receipt.payment.paymentDate)}</dd>
+                <dd className="num" style={{ margin: 0 }}>{formatDateFR(receipt.date)}</dd>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <dt className="muted">Montant</dt>

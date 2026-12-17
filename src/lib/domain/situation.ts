@@ -177,7 +177,7 @@ export async function getStudentSituation(enrollmentId: string, today: string): 
       feeSchedules: { where: { category: TUITION_CATEGORIES }, select: SCHEDULE_SELECT },
       receipts: {
         where: { receiptType: "SCOLARITE", status: "ACTIF" },
-        select: { receiptNumber: true, amount: true, payment: { select: { paymentDate: true } } },
+        select: { receiptNumber: true, amount: true, issuedAt: true },
         orderBy: { issuedAt: "asc" },
       },
     },
@@ -193,7 +193,7 @@ export async function getStudentSituation(enrollmentId: string, today: string): 
     schoolYearLabel: e.schoolYear.label,
     lines,
     totals: summarizeLines(lines),
-    payments: e.receipts.map((r) => ({ receiptNumber: r.receiptNumber, date: r.payment.paymentDate, amount: r.amount })),
+    payments: e.receipts.map((r) => ({ receiptNumber: r.receiptNumber, date: r.issuedAt, amount: r.amount })),
   };
 }
 

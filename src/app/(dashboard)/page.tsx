@@ -23,7 +23,7 @@ export default async function DashboardPage() {
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const currentPeriod = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
 
-  const [bilan, monthAgg, monthExpenses, perMonth, recent, currentMonthRows] = await Promise.all([
+  const [bilan, monthAgg, monthExpenses, monthIncomes, perMonth, recent, currentMonthRows] = await Promise.all([
     computeDailyBilan(today),
     prisma.payment.aggregate({
       where: {
@@ -38,6 +38,11 @@ export default async function DashboardPage() {
     prisma.expense.aggregate({
       where: { status: "VALIDE", expenseDate: { gte: monthStart } },
       _sum: { amount: true },
+    }),
+    prisma.otherIncome.aggregate({
+      where: { status: "VALIDE", incomeDate: { gte: monthStart } },
+      _sum: { amount: true },
+      _count: true,
     }),
     prisma.feeSchedule.groupBy({
       by: ["periodCode"],
@@ -148,8 +153,10 @@ export default async function DashboardPage() {
         </dl>
         <p className="small faint" style={{ marginTop: "0.6rem" }}>
           Ce mois-ci : {formatAmountPlain(monthAgg._sum.totalAmount ?? 0)} F encaissés en {monthAgg._count}{" "}
-          paiement{monthAgg._count > 1 ? "s" : ""}, {formatAmountPlain(monthExpenses._sum.amount ?? 0)} F de
-          dépenses.
+          paiement{monthAgg._count > 1 ? "s" : ""}
+          {monthIncomes._count > 0 &&
+            `, plus ${formatAmountPlain(monthIncomes._sum.amount ?? 0)} F d'autres recettes`}
+          , {formatAmountPlain(monthExpenses._sum.amount ?? 0)} F de dépenses.
         </p>
       </section>
 

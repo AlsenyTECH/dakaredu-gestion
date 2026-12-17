@@ -22,17 +22,17 @@ export default async function ReceiptsPage({
   const schoolYear = await getActiveSchoolYear();
   const q = (sp.q ?? "").trim();
   const jour = sp.jour && /^\d{4}-\d{2}-\d{2}$/.test(sp.jour) ? sp.jour : "";
-  const type = sp.type === "SCOLARITE" || sp.type === "TRANSPORT" || sp.type === "AUTRE" ? sp.type : "";
+  const type =
+    sp.type === "SCOLARITE" || sp.type === "TRANSPORT" || sp.type === "AUTRE" || sp.type === "RECETTE" ? sp.type : "";
   const page = Math.max(1, Number(sp.page) || 1);
+  const words = q.split(/\s+/).filter(Boolean);
+  const range = jour ? dayRangeUTC(jour) : null;
 
+  // Reçus des élèves (dont les reçus antérieurs, datés du jour du versement)
   const where: Prisma.ReceiptWhereInput = { enrollment: { schoolYearId: schoolYear.id } };
-  if (type) where.receiptType = type;
-  if (jour) {
-    const { start, end } = dayRangeUTC(jour);
-    where.payment = { paymentDate: { gte: start, lt: end } };
-  }
-  if (q) {
-    const words = q.split(/\s+/).filter(Boolean);
+  if (type && type !== "RECETTE") where.receiptType = type;
+  if (range) where.issuedAt = { gte: range.start, lt: range.end };
+  if (words.length) {
     where.AND = words.map((w) => ({
       OR: [
         { receiptNumber: { contains: w } },
@@ -41,20 +41,91 @@ export default async function ReceiptsPage({
       ],
     }));
   }
+  // Reçus des autres recettes (hors élèves) : même série officielle, listés avec les autres.
+  const incomeWhere: Prisma.OtherIncomeWhereInput = {};
+  if (range) incomeWhere.incomeDate = { gte: range.start, lt: range.end };
+  if (words.length) {
+    incomeWhere.AND = words.map((w) => ({
+      OR: [
+        { receiptNumber: { contains: w } },
+        { payerName: { contains: w, mode: "insensitive" as const } },
+        { rubric: { contains: w, mode: "insensitive" as const } },
+      ],
+    }));
+  }
+  const withReceipts = type !== "RECETTE";
+  const withIncomes = type === "" || type === "RECETTE";
+  const window = page * PAGE_SIZE;
 
-  const [receipts, count] = await Promise.all([
-    prisma.receipt.findMany({
-      where,
-      include: {
-        enrollment: { include: { student: true, classRoom: true } },
-        payment: { select: { paymentDate: true, paymentMethod: true } },
-      },
-      orderBy: [{ issuedAt: "desc" }, { receiptNumber: "desc" }],
-      take: PAGE_SIZE,
-      skip: (page - 1) * PAGE_SIZE,
-    }),
-    prisma.receipt.count({ where }),
+  const [receipts, receiptCount, incomes, incomeCount] = await Promise.all([
+    withReceipts
+      ? prisma.receipt.findMany({
+          where,
+          include: {
+            enrollment: { include: { student: true, classRoom: true } },
+            payment: { select: { paymentMethod: true } },
+          },
+          orderBy: [{ issuedAt: "desc" }, { receiptNumber: "desc" }],
+          take: window,
+        })
+      : [],
+    withReceipts ? prisma.receipt.count({ where }) : 0,
+    withIncomes
+      ? prisma.otherIncome.findMany({
+          where: incomeWhere,
+          orderBy: [{ incomeDate: "desc" }, { receiptNumber: "desc" }],
+          take: window,
+        })
+      : [],
+    withIncomes ? prisma.otherIncome.count({ where: incomeWhere }) : 0,
   ]);
+
+  type Row = {
+    id: string;
+    href: string;
+    number: string;
+    date: Date;
+    who: string;
+    detail: string;
+    typeLabel: React.ReactNode;
+    method: string;
+    amount: number;
+    cancelled: boolean;
+  };
+  const rows: Row[] = [
+    ...receipts.map((r) => ({
+      id: r.id,
+      href: `/recus/${r.id}`,
+      number: r.receiptNumber,
+      date: r.issuedAt,
+      who: `${r.enrollment.student.firstName} ${r.enrollment.student.lastName}`,
+      detail: r.enrollment.classRoom.name,
+      typeLabel: <ReceiptTypeLabel type={r.receiptType} cancelled={r.status === "ANNULE"} />,
+      method: r.payment.paymentMethod === "REPRISE_EXCEL" ? "Antérieur (fiche)" : PAYMENT_METHOD_LABELS[r.payment.paymentMethod],
+      amount: r.amount,
+      cancelled: r.status === "ANNULE",
+    })),
+    ...incomes.map((x) => ({
+      id: x.id,
+      href: `/autres-recettes/${x.id}`,
+      number: x.receiptNumber,
+      date: x.incomeDate,
+      who: x.payerName,
+      detail: x.rubric,
+      typeLabel: (
+        <span>
+          Autre recette{" "}
+          {x.status === "ANNULE" && <span className="st st-danger">Annulé</span>}
+        </span>
+      ),
+      method: PAYMENT_METHOD_LABELS[x.paymentMethod],
+      amount: x.amount,
+      cancelled: x.status === "ANNULE",
+    })),
+  ]
+    .sort((a, b) => b.date.getTime() - a.date.getTime() || b.number.localeCompare(a.number))
+    .slice((page - 1) * PAGE_SIZE, window);
+  const count = receiptCount + incomeCount;
 
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const qs = (p: number) => {
@@ -78,11 +149,11 @@ export default async function ReceiptsPage({
 
       <form className="no-print" style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) 1fr 1fr auto", gap: "0.75rem", alignItems: "end", marginBottom: "1.25rem" }}>
         <label className="field">
-          <span>Élève ou numéro de reçu</span>
+          <span>Élève, payeur ou numéro de reçu</span>
           <input className="input" type="search" name="q" defaultValue={q} />
         </label>
         <label className="field">
-          <span>Jour du paiement</span>
+          <span>Jour du reçu</span>
           <input className="input" type="date" name="jour" defaultValue={jour} />
         </label>
         <label className="field">
@@ -92,6 +163,7 @@ export default async function ReceiptsPage({
             <option value="SCOLARITE">Scolarité</option>
             <option value="TRANSPORT">Transport</option>
             <option value="AUTRE">Autre paiement</option>
+            <option value="RECETTE">Autre recette (hors élèves)</option>
           </select>
         </label>
         <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -110,37 +182,33 @@ export default async function ReceiptsPage({
         {count === 0 ? "Aucun reçu." : `${count} reçu${count > 1 ? "s" : ""}`}
       </p>
 
-      {receipts.length > 0 && (
+      {rows.length > 0 && (
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
                 <th>Numéro</th>
                 <th>Date</th>
-                <th>Élève</th>
-                <th>Classe</th>
+                <th>Élève ou payeur</th>
+                <th>Classe ou rubrique</th>
                 <th>Objet</th>
                 <th>Mode</th>
                 <th className="r">Montant</th>
               </tr>
             </thead>
             <tbody>
-              {receipts.map((r) => (
-                <tr key={r.id} className={r.status === "ANNULE" ? "is-cancelled" : undefined}>
+              {rows.map((r) => (
+                <tr key={r.id} className={r.cancelled ? "is-cancelled" : undefined}>
                   <td>
-                    <Link className="row-link num" href={`/recus/${r.id}`}>
-                      {r.receiptNumber}
+                    <Link className="row-link num" href={r.href}>
+                      {r.number}
                     </Link>
                   </td>
-                  <td className="num">{formatDateFR(r.payment.paymentDate)}</td>
-                  <td>
-                    {r.enrollment.student.firstName} {r.enrollment.student.lastName}
-                  </td>
-                  <td>{r.enrollment.classRoom.name}</td>
-                  <td>
-                    <ReceiptTypeLabel type={r.receiptType} cancelled={r.status === "ANNULE"} />
-                  </td>
-                  <td className="muted">{PAYMENT_METHOD_LABELS[r.payment.paymentMethod]}</td>
+                  <td className="num">{formatDateFR(r.date)}</td>
+                  <td>{r.who}</td>
+                  <td>{r.detail}</td>
+                  <td>{r.typeLabel}</td>
+                  <td className="muted">{r.method}</td>
                   <td className="r num">
                     <span className="strike">{formatAmountPlain(r.amount)}</span>
                   </td>
