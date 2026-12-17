@@ -52,4 +52,8 @@ export interface ReceiptSnapshotData {
   otherLines?: { designation: string; amount: number }[];
   chequeBank?: string | null;
   chequeIssuer?: string | null;
+  /** Recette hors élèves : le bloc d'identité montre le payeur et la rubrique (« student » est vide). */
+  payer?: { name: string; rubric: string };
+  /** Reçu établi après coup pour un versement antérieur à l'application. */
+  retro?: { establishedOnText: string; paymentDateText: string; paperReceiptRef?: string };
 }

@@ -45,6 +45,8 @@ export function BilanSheet({
   const expenseRows = Math.max(16, bilan.expenses.length);
   const chequeRows = Math.max(15, bilan.chequeRows.length);
   const g = bilan.nonEspeces;
+  // Les jours sans recette hors élèves, le bilan reste identique au modèle Word.
+  const hasOther = bilan.autresRecettes > 0;
 
   return (
     <>
@@ -93,6 +95,7 @@ export function BilanSheet({
               <Row label="TRANSPORT" value={bilan.transport} small />
               <Row label="CAMP" value={bilan.camp} small />
               <Row label="UNIFORME" value={bilan.uniforme} small />
+              {bilan.autresPrestations > 0 && <Row label="AUTRES PRESTATIONS" value={bilan.autresPrestations} small />}
               <Row label="TOTAL PRESTATIONS ANNEXES (C)" value={bilan.totalAnnexes} strong />
               <tr>
                 <td colSpan={3} className="bl-head bl-head-small">
@@ -111,8 +114,21 @@ export function BilanSheet({
                 value={bilan.totalArrieres}
                 small
               />
+              {hasOther && (
+                <>
+                  <tr>
+                    <td colSpan={3} className="bl-head bl-head-small">
+                      AUTRES RECETTES (HORS ELEVES)
+                    </td>
+                  </tr>
+                  {bilan.autresRecettesParRubrique.map((r) => (
+                    <Row key={r.rubrique} label={r.rubrique.toUpperCase()} value={r.montant} small />
+                  ))}
+                  <Row label="TOTAL AUTRES RECETTES (H)" value={bilan.autresRecettes} small />
+                </>
+              )}
               <tr>
-                <td className="bl-strong bl-e">TOTAL RECETTES (A+B+C+D) = (E)</td>
+                <td className="bl-strong bl-e">TOTAL RECETTES ({hasOther ? "A+B+C+D+H" : "A+B+C+D"}) = (E)</td>
                 <td className="bl-val-big bl-e">{v(bilan.totalRecettes)}</td>
                 <td />
               </tr>

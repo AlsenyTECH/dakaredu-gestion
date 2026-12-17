@@ -40,13 +40,18 @@ export interface DailyBilan {
   transport: number;
   camp: number;
   uniforme: number;
+  /** Rubriques ajoutées dans Paramètres (« autres paiements » des élèves). */
+  autresPrestations: number;
   totalAnnexes: number;
   // D
   fasciculesArrieres: number;
   uniformesArrieres: number;
   befemArrieres: number;
   totalArrieres: number;
-  // E = A + B + C + D
+  // H : recettes hors élèves (location des locaux, dons...)
+  autresRecettes: number;
+  autresRecettesParRubrique: { rubrique: string; montant: number }[];
+  // E = A + B + C + D + H
   totalRecettes: number;
   // Sorties
   bons: number;
@@ -111,6 +116,11 @@ export async function computeDailyBilan(day: string): Promise<DailyBilan> {
     orderBy: { createdAt: "asc" },
   });
 
+  const otherIncomes = await prisma.otherIncome.findMany({
+    where: { status: "VALIDE", incomeDate: { gte: start, lt: end } },
+    orderBy: { createdAt: "asc" },
+  });
+
   const b: DailyBilan = {
     day,
     inscriptions: 0,
@@ -122,11 +132,14 @@ export async function computeDailyBilan(day: string): Promise<DailyBilan> {
     transport: 0,
     camp: 0,
     uniforme: 0,
+    autresPrestations: 0,
     totalAnnexes: 0,
     fasciculesArrieres: 0,
     uniformesArrieres: 0,
     befemArrieres: 0,
     totalArrieres: 0,
+    autresRecettes: 0,
+    autresRecettesParRubrique: [],
     totalRecettes: 0,
     bons: 0,
     orange: 0,
@@ -214,6 +227,9 @@ export async function computeDailyBilan(day: string): Promise<DailyBilan> {
         case "BEFEM_ARRIERES":
           b.befemArrieres += l.amount;
           break;
+        case "AUTRE":
+          b.autresPrestations += l.amount;
+          break;
       }
       b.lines.push({
         nom,
@@ -235,6 +251,32 @@ export async function computeDailyBilan(day: string): Promise<DailyBilan> {
     }
   }
 
+  // Recettes hors élèves : même traitement des modes de paiement que les paiements d'élèves.
+  for (const o of otherIncomes) {
+    const target = nonCash[o.paymentMethod];
+    if (target) (b[target] as number) += o.amount;
+    b.autresRecettes += o.amount;
+    const r = b.autresRecettesParRubrique.find((x) => x.rubrique === o.rubric);
+    if (r) r.montant += o.amount;
+    else b.autresRecettesParRubrique.push({ rubrique: o.rubric, montant: o.amount });
+    const nom = o.payerName.toUpperCase();
+    b.lines.push({
+      nom,
+      classe: "",
+      designation: `${o.rubric} – ${o.designation}`.toUpperCase(),
+      mois: "",
+      montant: o.amount,
+    });
+    if (o.paymentMethod === "CHEQUE") {
+      b.chequeRows.push({
+        numeroEtBanque: [o.externalRef, o.chequeBank].filter(Boolean).join(" "),
+        montant: o.amount,
+        emetteur: o.chequeIssuer ?? "",
+        profit: nom,
+      });
+    }
+  }
+
   b.expenses = expensesRaw.map((e) => ({
     date: e.expenseDate,
     designation: e.designation,
@@ -244,9 +286,9 @@ export async function computeDailyBilan(day: string): Promise<DailyBilan> {
   b.bons = expensesRaw.reduce((s, e) => s + e.amount, 0);
 
   b.totalMensualites = b.scolariteCourante + b.scolariteAnterieure;
-  b.totalAnnexes = b.cantine + b.coursVacances + b.transport + b.camp + b.uniforme;
+  b.totalAnnexes = b.cantine + b.coursVacances + b.transport + b.camp + b.uniforme + b.autresPrestations;
   b.totalArrieres = b.fasciculesArrieres + b.uniformesArrieres + b.befemArrieres;
-  b.totalRecettes = b.inscriptions + b.totalMensualites + b.totalAnnexes + b.totalArrieres;
+  b.totalRecettes = b.inscriptions + b.totalMensualites + b.totalAnnexes + b.totalArrieres + b.autresRecettes;
   b.totalDepenses = b.bons;
   b.nonEspeces = b.cheques + b.orange + b.wave + b.virement;
   b.especes = b.totalRecettes - b.totalDepenses - b.nonEspeces;
