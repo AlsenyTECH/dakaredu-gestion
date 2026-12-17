@@ -45,18 +45,31 @@ export function ReceiptSheet({
 
       {/* Identité de l'élève */}
       <div className={isScolarite ? "a4-identity a4-identity--scol" : "a4-identity a4-identity--other"}>
-        <p>
-          <b><i>Prénom(s) :</i></b> {s.firstName}
-        </p>
-        <p>
-          <b><i>Nom : {s.lastName}</i></b>
-        </p>
-        <p>
-          <b><i>Classe :</i></b> {s.className}
-        </p>
-        <p>
-          <i>Date de Naissance</i> <b><i>: {s.birthDateText}</i></b>
-        </p>
+        {snapshot.payer ? (
+          <>
+            <p>
+              <b><i>Reçu de :</i></b> {snapshot.payer.name}
+            </p>
+            <p>
+              <b><i>Rubrique :</i></b> {snapshot.payer.rubric}
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              <b><i>Prénom(s) :</i></b> {s.firstName}
+            </p>
+            <p>
+              <b><i>Nom : {s.lastName}</i></b>
+            </p>
+            <p>
+              <b><i>Classe :</i></b> {s.className}
+            </p>
+            <p>
+              <i>Date de Naissance</i> <b><i>: {s.birthDateText}</i></b>
+            </p>
+          </>
+        )}
       </div>
       <div className={isScolarite ? "a4-number a4-number--scol" : "a4-number a4-number--other"}>
         <i>Reçu numéro&nbsp; : {snapshot.receiptNumber}</i>

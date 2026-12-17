@@ -14,6 +14,7 @@ const NAV: { group: string; items: { href: string; label: string }[] }[] = [
       { href: "/", label: "Tableau de bord" },
       { href: "/caisse", label: "Encaisser" },
       { href: "/depenses", label: "Dépenses" },
+      { href: "/autres-recettes", label: "Autres recettes" },
       { href: "/bilan", label: "Bilan du jour" },
     ],
   },
