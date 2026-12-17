@@ -16,7 +16,7 @@ beforeAll(async () => {
   const range = (d: string) => ({ gte: new Date(`${d}T00:00:00Z`), lt: new Date(`${d}T23:59:59Z`) });
   do {
     year = 2100 + Math.floor(Math.random() * 7000);
-    dayISO = `${year}-03-17`;
+    dayISO = `${year}-06-17`;
   } while (
     (await prisma.payment.count({ where: { paymentDate: range(dayISO) } })) +
       (await prisma.otherIncome.count({ where: { incomeDate: range(dayISO) } })) +
