@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { AccountingError } from "./accounting";
+import { DEFAULT_OTHER_INCOME_RUBRICS, normalizeRubricList, parseRubricList } from "./rubric-lists";
 
 /** Noms imprimés sur les bilans, tels qu'ils figurent dans les modèles de l'école. */
 export const DEFAULT_SETTINGS = {
@@ -69,4 +70,35 @@ export async function setNextReceiptSequence(
     update: { lastNumber: nextSequence - 1 },
     create: { periodKey, lastNumber: nextSequence - 1 },
   });
+}
+
+export interface RubricLists {
+  /** Rubriques des recettes hors élèves (Autres recettes). */
+  otherIncomeRubrics: string[];
+  /** Rubriques ajoutées aux « autres paiements » des élèves, en plus des rubriques fixes du bilan. */
+  customAnnexRubrics: string[];
+}
+
+const RUBRIC_LIST_DEFAULTS: RubricLists = {
+  otherIncomeRubrics: DEFAULT_OTHER_INCOME_RUBRICS,
+  customAnnexRubrics: [],
+};
+
+type SettingsReader = Pick<Prisma.TransactionClient, "appSetting">;
+
+export async function getRubricLists(db: SettingsReader = prisma): Promise<RubricLists> {
+  const rows = await db.appSetting.findMany({ where: { key: { in: Object.keys(RUBRIC_LIST_DEFAULTS) } } });
+  const raw = (key: keyof RubricLists) => rows.find((r) => r.key === key)?.value;
+  return {
+    otherIncomeRubrics: parseRubricList(raw("otherIncomeRubrics"), RUBRIC_LIST_DEFAULTS.otherIncomeRubrics),
+    customAnnexRubrics: parseRubricList(raw("customAnnexRubrics"), RUBRIC_LIST_DEFAULTS.customAnnexRubrics),
+  };
+}
+
+export async function updateRubricLists(patch: Partial<RubricLists>) {
+  for (const key of Object.keys(RUBRIC_LIST_DEFAULTS) as (keyof RubricLists)[]) {
+    if (patch[key] === undefined) continue;
+    const value = JSON.stringify(normalizeRubricList(patch[key]));
+    await prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+  }
 }

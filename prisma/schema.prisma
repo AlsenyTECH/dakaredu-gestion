@@ -74,6 +74,8 @@ enum AnnexRubric {
   FASCICULES_ARRIERES
   UNIFORMES_ARRIERES
   BEFEM_ARRIERES
+  /// Rubrique ajoutée dans Paramètres : son nom est dans le libellé de la ligne.
+  AUTRE
 }
 
 enum ExpenseStatus {
@@ -100,11 +102,13 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  payments          Payment[]  @relation("CashierPayments")
-  cancelledPayments Payment[]  @relation("CancelledByPayments")
-  auditLogs         AuditLog[]
-  expenses          Expense[]  @relation("ExpenseCreatedBy")
-  cancelledExpenses Expense[]  @relation("ExpenseCancelledBy")
+  payments              Payment[]     @relation("CashierPayments")
+  cancelledPayments     Payment[]     @relation("CancelledByPayments")
+  auditLogs             AuditLog[]
+  expenses              Expense[]     @relation("ExpenseCreatedBy")
+  cancelledExpenses     Expense[]     @relation("ExpenseCancelledBy")
+  otherIncomes          OtherIncome[] @relation("OtherIncomeCreatedBy")
+  cancelledOtherIncomes OtherIncome[] @relation("OtherIncomeCancelledBy")
 }
 
 model SchoolYear {
@@ -358,6 +362,35 @@ model Expense {
   cancelledBy User? @relation("ExpenseCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
 
   @@index([expenseDate])
+}
+
+/// Recette hors élèves (location des locaux, dons...), avec son reçu numéroté dans la série officielle.
+model OtherIncome {
+  id                String        @id @default(cuid())
+  incomeDate        DateTime
+  rubric            String
+  payerName         String
+  designation       String
+  amount            Int
+  paymentMethod     PaymentMethod @default(ESPECES)
+  externalRef       String?
+  chequeBank        String?
+  chequeIssuer      String?
+  observations      String?
+  receiptNumber     String        @unique
+  verificationToken String        @unique
+  snapshotData      Json
+  status            PaymentStatus @default(VALIDE)
+  createdById       String?
+  cancelledAt       DateTime?
+  cancelledById     String?
+  cancelReason      String?
+  createdAt         DateTime      @default(now())
+
+  createdBy   User? @relation("OtherIncomeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  cancelledBy User? @relation("OtherIncomeCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+
+  @@index([incomeDate])
 }
 
 /// Paramètres simples (noms imprimés sur le bilan, etc.).

@@ -94,7 +94,7 @@ export default async function CaissePage({
 
   // L'uniforme a son propre bloc (articles au tarif) : il ne se saisit plus en montant libre.
   const rubrics = Object.entries(ANNEX_RUBRIC_LABELS)
-    .filter(([key]) => key !== "UNIFORME")
+    .filter(([key]) => key !== "UNIFORME" && key !== "AUTRE")
     .map(([key, label]) => ({ key, label }));
   const uniformPrices = await getUniformPrices();
 
