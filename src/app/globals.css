@@ -1246,3 +1246,28 @@ a {
     transition: none !important;
   }
 }
+
+/* Avertissement avant la déconnexion pour inactivité */
+.idle-warning {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 60;
+  max-width: 22rem;
+  padding: 1rem 1.1rem;
+  display: grid;
+  gap: 0.75rem;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, #d6dae3);
+  border-left: 4px solid var(--warn, #b7791f);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+}
+.idle-warning p {
+  margin: 0;
+}
+@media print {
+  .idle-warning {
+    display: none;
+  }
+}

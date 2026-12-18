@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/client/api";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
@@ -43,6 +43,9 @@ export default function LoginPage() {
       <div className="auth-form">
         <form onSubmit={submit} className="stack">
           <h1 className="h2">Connexion</h1>
+          <Suspense fallback={null}>
+            <LogoutReason />
+          </Suspense>
           <label className="field">
             <span>Identifiant</span>
             <input
@@ -81,5 +84,18 @@ export default function LoginPage() {
         </form>
       </div>
     </div>
+  );
+}
+
+/** Message après une déconnexion automatique. */
+function LogoutReason() {
+  const reason = useSearchParams().get("raison");
+  if (reason !== "inactivite" && reason !== "expiree") return null;
+  return (
+    <p className="notice" role="status" style={{ margin: 0 }}>
+      {reason === "inactivite"
+        ? "Vous avez été déconnecté après 1 heure sans utilisation. Reconnectez-vous pour continuer."
+        : "Votre session a expiré. Reconnectez-vous pour continuer."}
+    </p>
   );
 }

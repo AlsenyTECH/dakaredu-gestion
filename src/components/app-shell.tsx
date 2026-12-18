@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import { ProfileMenu } from "./ui/profile-menu";
+import { IdleLogout } from "./idle-logout";
 import { ThemeToggle } from "./ui/theme-toggle";
 
 const NAV: { group: string; items: { href: string; label: string }[] }[] = [
@@ -110,6 +111,7 @@ export function AppShell({
       <main className="main" id="contenu">
         {children}
       </main>
+      <IdleLogout />
     </div>
   );
 }

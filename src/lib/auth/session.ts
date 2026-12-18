@@ -1,9 +1,13 @@
 import { cookies } from "next/headers";
-import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "./session-token";
 
-export const SESSION_COOKIE_NAME = "dakaredu_session";
-export const SESSION_DURATION_SECONDS = 60 * 60 * 8; // 8 heures
+export {
+  SESSION_COOKIE_NAME,
+  SESSION_IDLE_SECONDS,
+  sessionCookieOptions,
+  signSessionToken,
+} from "./session-token";
 
 export interface SessionUser {
   id: string;
@@ -12,38 +16,14 @@ export interface SessionUser {
   mustChangePassword: boolean;
 }
 
-function getSecretKey(): Uint8Array {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error("AUTH_SECRET est manquant ou trop court (>= 16 caractères requis).");
-  }
-  return new TextEncoder().encode(secret);
-}
-
-export async function signSessionToken(user: { id: string; sessionVersion: number }): Promise<string> {
-  return new SignJWT({ sv: user.sessionVersion })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(user.id)
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_DURATION_SECONDS}s`)
-    .sign(getSecretKey());
-}
-
 /**
  * Vérifie le jeton puis relit le compte en base : un compte désactivé, ou dont le mot de passe
  * a changé (version de session différente), est déconnecté immédiatement.
  */
 export async function resolveSessionFromToken(token: string): Promise<SessionUser | null> {
-  let sub: string;
-  let sv: number;
-  try {
-    const { payload } = await jwtVerify(token, getSecretKey());
-    if (typeof payload.sub !== "string" || typeof payload.sv !== "number") return null;
-    sub = payload.sub;
-    sv = payload.sv;
-  } catch {
-    return null;
-  }
+  const claims = await verifySessionToken(token);
+  if (!claims) return null;
+  const { sub, sv } = claims;
   const user = await prisma.user.findUnique({ where: { id: sub } });
   if (!user || !user.isActive || user.sessionVersion !== sv) return null;
   return {
@@ -65,16 +45,6 @@ export async function requireSessionUser(): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) throw new AuthError("Authentification requise.", 401);
   return user;
-}
-
-export function sessionCookieOptions() {
-  return {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_DURATION_SECONDS,
-  };
 }
 
 export class AuthError extends Error {
