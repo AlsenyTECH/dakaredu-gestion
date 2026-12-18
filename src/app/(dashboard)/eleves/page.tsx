@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LiveSearchForm } from "@/components/ui/live-search-form";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getActiveSchoolYear } from "@/lib/domain/queries";
@@ -85,10 +86,10 @@ export default async function StudentsPage({
         </div>
       </header>
 
-      <form style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr) auto", gap: "0.75rem", alignItems: "end", marginBottom: "1.25rem" }}>
+      <LiveSearchForm style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr) auto", gap: "0.75rem", alignItems: "end", marginBottom: "1.25rem" }}>
         <label className="field">
           <span>Nom ou prénom</span>
-          <input className="input" type="search" name="q" defaultValue={q} />
+          <input className="input" type="search" name="q" defaultValue={q} autoComplete="off" placeholder="2 lettres suffisent" />
         </label>
         <label className="field">
           <span>Classe</span>
@@ -112,7 +113,7 @@ export default async function StudentsPage({
             </Link>
           )}
         </div>
-      </form>
+      </LiveSearchForm>
 
       {rows.length === 0 ? (
         <div className="panel empty">Aucun élève ne correspond à cette recherche.</div>

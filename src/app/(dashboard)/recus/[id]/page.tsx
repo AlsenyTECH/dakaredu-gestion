@@ -58,7 +58,7 @@ export default async function ReceiptPage({
               {receipt.payment.cancelReason}
             </p>
           ) : isRetro ? (
-            <p className="lead">Duplicata d&apos;un paiement antérieur à l&apos;application.</p>
+            <p className="lead">Duplicata du reçu du {snapshot.retro?.paymentDateText ?? formatDateFR(receipt.issuedAt)}.</p>
           ) : (
             siblings.length > 0 && (
               <p className="lead">

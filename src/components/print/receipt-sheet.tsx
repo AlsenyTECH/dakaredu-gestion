@@ -77,15 +77,15 @@ export function ReceiptSheet({
       {!isScolarite && <div className="a4-date a4-date--other">{snapshot.dateHeaderText}</div>}
       {snapshot.retro && (
         <div className={isScolarite ? "a4-retro a4-retro--scol" : "a4-retro a4-retro--other"}>
-          <b>DUPLICATA</b> (reçu de remplacement)
+          <b>DUPLICATA</b>
           <br />
-          Paiement du {snapshot.retro.paymentDateText}, antérieur à l&apos;application
+          Paiement du {snapshot.retro.paymentDateText}
           <br />
           Établi le {snapshot.retro.establishedOnText}
           {snapshot.retro.paperReceiptRef && (
             <>
               <br />
-              Reçu papier n° {snapshot.retro.paperReceiptRef}
+              Reçu original n° {snapshot.retro.paperReceiptRef}
             </>
           )}
         </div>
@@ -94,13 +94,16 @@ export function ReceiptSheet({
       {/* Tableau */}
       {isScolarite ? <ScolariteTable snapshot={snapshot} amount={amount} /> : <SimpleTable snapshot={snapshot} />}
 
-      <p className={isScolarite ? "a4-paid-by a4-paid-by--scol" : "a4-paid-by a4-paid-by--other"}>
-        <i>
-          Mode de paiement : {snapshot.paymentMethodLabel}
-          {snapshot.externalRef ? ` — réf. ${snapshot.externalRef}` : ""}
-          {snapshot.chequeBank ? ` — ${snapshot.chequeBank}` : ""}
-        </i>
-      </p>
+      {/* Un duplicata ne mentionne pas d'où vient le paiement : pas de ligne « Mode de paiement ». */}
+      {!snapshot.retro && (
+        <p className={isScolarite ? "a4-paid-by a4-paid-by--scol" : "a4-paid-by a4-paid-by--other"}>
+          <i>
+            Mode de paiement : {snapshot.paymentMethodLabel}
+            {snapshot.externalRef ? ` — réf. ${snapshot.externalRef}` : ""}
+            {snapshot.chequeBank ? ` — ${snapshot.chequeBank}` : ""}
+          </i>
+        </p>
+      )}
 
       {/* Références bancaires */}
       <div className={isScolarite ? "a4-bank a4-bank--scol" : "a4-bank a4-bank--other"}>

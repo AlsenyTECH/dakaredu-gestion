@@ -7,6 +7,7 @@ import { dayRangeUTC } from "@/lib/domain/dates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/domain/constants";
 import { formatAmountPlain, formatDateFR } from "@/lib/domain/formatters";
 import { ReceiptTypeLabel } from "@/components/ui/receipt-bits";
+import { LiveSearchForm } from "@/components/ui/live-search-form";
 import { RetroReceiptButton } from "@/components/students/retro-receipt-button";
 import { searchRetroEvents, type RetroSearchRow } from "@/lib/domain/retro-receipts";
 
@@ -109,7 +110,7 @@ export default async function ReceiptsPage({
       who: `${r.enrollment.student.firstName} ${r.enrollment.student.lastName}`,
       detail: r.enrollment.classRoom.name,
       typeLabel: <ReceiptTypeLabel type={r.receiptType} cancelled={r.status === "ANNULE"} />,
-      method: r.payment.paymentMethod === "REPRISE_EXCEL" ? "Antérieur (fiche)" : PAYMENT_METHOD_LABELS[r.payment.paymentMethod],
+      method: r.payment.paymentMethod === "REPRISE_EXCEL" ? "Duplicata" : PAYMENT_METHOD_LABELS[r.payment.paymentMethod],
       amount: r.amount,
       cancelled: r.status === "ANNULE",
     })),
@@ -162,10 +163,10 @@ export default async function ReceiptsPage({
         </div>
       </header>
 
-      <form className="no-print" style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) 1fr 1fr auto", gap: "0.75rem", alignItems: "end", marginBottom: "1.25rem" }}>
+      <LiveSearchForm className="no-print" style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) 1fr 1fr auto", gap: "0.75rem", alignItems: "end", marginBottom: "1.25rem" }}>
         <label className="field">
           <span>Élève, payeur ou numéro de reçu</span>
-          <input className="input" type="search" name="q" defaultValue={q} />
+          <input className="input" type="search" name="q" defaultValue={q} autoComplete="off" placeholder="2 lettres suffisent" />
         </label>
         <label className="field">
           <span>Jour du reçu</span>
@@ -192,7 +193,7 @@ export default async function ReceiptsPage({
             </Link>
           )}
         </div>
-      </form>
+      </LiveSearchForm>
 
       {!isRetro && (
         <p className="small muted" style={{ marginTop: 0 }}>
