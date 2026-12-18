@@ -1,18 +1,20 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { cancelPaymentAndReceipts } from "@/lib/domain/accounting";
-import { establishRetroReceipt, groupRetroEvents, listRetroEvents } from "@/lib/domain/retro-receipts";
+import { establishRetroReceipt, groupRetroEvents, listRetroEvents, searchRetroEvents } from "@/lib/domain/retro-receipts";
 import type { ReceiptSnapshotData } from "@/lib/receipts/types";
 import { createTestEnrollment, getTestUser } from "./helpers/fixtures";
 
 let enrollmentId = "";
+let lastName = "";
 let paymentId = "";
 let userId = "";
 
 beforeAll(async () => {
   const user = await getTestUser();
   userId = user.id;
-  const { schoolYear, enrollment, find } = await createTestEnrollment();
+  lastName = `RETRO${Date.now()}`;
+  const { schoolYear, enrollment, find } = await createTestEnrollment({ lastName });
   enrollmentId = enrollment.id;
   await prisma.enrollment.update({
     where: { id: enrollment.id },
@@ -117,5 +119,23 @@ describe("Reçus antérieurs à l'application", () => {
     await expect(
       prisma.$transaction((tx) => cancelPaymentAndReceipts(tx, paymentId, userId, "Essai d'annulation"))
     ).rejects.toThrow("ne s'annule pas");
+  });
+
+  it("retrouve les paiements antérieurs de tous les élèves dans la page Reçus, par nom et par jour", async () => {
+    const byName = await searchRetroEvents({ words: [lastName.toLowerCase()] });
+    expect(byName.total).toBe(3);
+    expect(byName.rows.map((r) => [r.day, r.receiptType])).toEqual([
+      ["2026-11-07", "SCOLARITE"],
+      ["2026-11-07", "TRANSPORT"],
+      ["2026-07-20", "SCOLARITE"],
+    ]);
+    expect(byName.rows[0]).toMatchObject({ enrollmentId, lastName, className: "5eme", total: 45000 });
+    // Le reçu du 20/07 a été établi plus haut : la ligne y renvoie.
+    expect(byName.rows[2].receiptNumber).toMatch(/^A-2026-\d{4}$/);
+    const byDay = await searchRetroEvents({ words: [lastName], day: "2026-07-20" });
+    expect(byDay.rows.map((r) => r.day)).toEqual(["2026-07-20"]);
+    const paged = await searchRetroEvents({ words: [lastName], page: 2, pageSize: 2 });
+    expect(paged.rows).toHaveLength(1);
+    expect(paged.total).toBe(3);
   });
 });

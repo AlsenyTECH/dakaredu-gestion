@@ -7,6 +7,8 @@ import { dayRangeUTC } from "@/lib/domain/dates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/domain/constants";
 import { formatAmountPlain, formatDateFR } from "@/lib/domain/formatters";
 import { ReceiptTypeLabel } from "@/components/ui/receipt-bits";
+import { RetroReceiptButton } from "@/components/students/retro-receipt-button";
+import { searchRetroEvents, type RetroSearchRow } from "@/lib/domain/retro-receipts";
 
 export const metadata: Metadata = { title: "Reçus" };
 export const dynamic = "force-dynamic";
@@ -23,14 +25,20 @@ export default async function ReceiptsPage({
   const q = (sp.q ?? "").trim();
   const jour = sp.jour && /^\d{4}-\d{2}-\d{2}$/.test(sp.jour) ? sp.jour : "";
   const type =
-    sp.type === "SCOLARITE" || sp.type === "TRANSPORT" || sp.type === "AUTRE" || sp.type === "RECETTE" ? sp.type : "";
+    sp.type === "SCOLARITE" ||
+    sp.type === "TRANSPORT" ||
+    sp.type === "AUTRE" ||
+    sp.type === "RECETTE" ||
+    sp.type === "ANTERIEUR"
+      ? sp.type
+      : "";
   const page = Math.min(200, Math.max(1, Math.floor(Number(sp.page)) || 1));
   const words = q.split(/\s+/).filter(Boolean);
   const range = jour ? dayRangeUTC(jour) : null;
 
   // Reçus des élèves (dont les reçus antérieurs, datés du jour du versement)
   const where: Prisma.ReceiptWhereInput = { enrollment: { schoolYearId: schoolYear.id } };
-  if (type && type !== "RECETTE") where.receiptType = type;
+  if (type === "SCOLARITE" || type === "TRANSPORT" || type === "AUTRE") where.receiptType = type;
   if (range) where.issuedAt = { gte: range.start, lt: range.end };
   if (words.length) {
     where.AND = words.map((w) => ({
@@ -53,7 +61,7 @@ export default async function ReceiptsPage({
       ],
     }));
   }
-  const withReceipts = type !== "RECETTE";
+  const withReceipts = type !== "RECETTE" && type !== "ANTERIEUR";
   const withIncomes = type === "" || type === "RECETTE";
   const window = page * PAGE_SIZE;
 
@@ -125,7 +133,14 @@ export default async function ReceiptsPage({
   ]
     .sort((a, b) => b.date.getTime() - a.date.getTime() || b.number.localeCompare(a.number))
     .slice((page - 1) * PAGE_SIZE, window);
-  const count = receiptCount + incomeCount;
+  // Paiements d'avant l'application (repris de la fiche Excel) : leur duplicata s'établit à la demande.
+  const isRetro = type === "ANTERIEUR";
+  const retro = isRetro
+    ? await searchRetroEvents({ words, day: jour || undefined, page, pageSize: PAGE_SIZE })
+    : q && !type
+      ? await searchRetroEvents({ words, day: jour || undefined, pageSize: 10 })
+      : null;
+  const count = isRetro ? retro!.total : receiptCount + incomeCount;
 
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const qs = (p: number) => {
@@ -164,6 +179,7 @@ export default async function ReceiptsPage({
             <option value="TRANSPORT">Transport</option>
             <option value="AUTRE">Autre paiement</option>
             <option value="RECETTE">Autre recette (hors élèves)</option>
+            <option value="ANTERIEUR">Avant l&apos;application</option>
           </select>
         </label>
         <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -178,11 +194,26 @@ export default async function ReceiptsPage({
         </div>
       </form>
 
+      {!isRetro && (
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Un élève demande le duplicata d&apos;un reçu d&apos;avant l&apos;application ? Cherchez son nom, ou choisissez le
+          type « Avant l&apos;application ».
+        </p>
+      )}
+
       <p className="small muted">
-        {count === 0 ? "Aucun reçu." : `${count} reçu${count > 1 ? "s" : ""}`}
+        {isRetro
+          ? count === 0
+            ? "Aucun paiement d'avant l'application ne correspond."
+            : `${count} paiement${count > 1 ? "s" : ""} d'avant l'application`
+          : count === 0
+            ? "Aucun reçu."
+            : `${count} reçu${count > 1 ? "s" : ""}`}
       </p>
 
-      {rows.length > 0 && (
+      {isRetro && retro && retro.rows.length > 0 && <RetroTable rows={retro.rows} />}
+
+      {!isRetro && rows.length > 0 && (
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -219,6 +250,25 @@ export default async function ReceiptsPage({
         </div>
       )}
 
+      {!isRetro && retro && retro.total > 0 && (
+        <>
+          <h2 className="h2" style={{ margin: "2rem 0 0.25rem" }}>
+            Paiements d&apos;avant l&apos;application
+          </h2>
+          <p className="small muted" style={{ margin: "0 0 0.75rem" }}>
+            Repris de la fiche Excel. « Établir le duplicata » crée un reçu numéroté (série A), daté du jour du paiement.
+          </p>
+          <RetroTable rows={retro.rows} />
+          {retro.total > retro.rows.length && (
+            <p className="small" style={{ marginTop: "0.5rem" }}>
+              <Link className="link" href={`/recus?${new URLSearchParams({ q, type: "ANTERIEUR", ...(jour ? { jour } : {}) })}`}>
+                Voir les {retro.total} paiements d&apos;avant l&apos;application
+              </Link>
+            </p>
+          )}
+        </>
+      )}
+
       {pages > 1 && (
         <nav style={{ display: "flex", gap: "0.5rem", alignItems: "center", marginTop: "1rem" }} aria-label="Pages">
           {page > 1 && (
@@ -236,6 +286,56 @@ export default async function ReceiptsPage({
           )}
         </nav>
       )}
+    </div>
+  );
+}
+
+function RetroTable({ rows }: { rows: RetroSearchRow[] }) {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Date du paiement</th>
+            <th>Élève</th>
+            <th>Classe</th>
+            <th>Prestations</th>
+            <th className="r">Montant</th>
+            <th className="r">Duplicata</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.enrollmentId}-${r.day}-${r.receiptType}`}>
+              <td className="num">{r.day.split("-").reverse().join("-")}</td>
+              <td>
+                <Link className="link" href={`/eleves/${r.enrollmentId}`}>
+                  {r.firstName} {r.lastName}
+                </Link>
+              </td>
+              <td>{r.className}</td>
+              <td>
+                {r.labels.join(", ")}
+                {r.receiptType === "TRANSPORT" && (
+                  <span className="small muted" style={{ display: "block" }}>
+                    Transport
+                  </span>
+                )}
+              </td>
+              <td className="r num">{formatAmountPlain(r.total)}</td>
+              <td className="r">
+                {r.receiptId ? (
+                  <Link className="row-link num" href={`/recus/${r.receiptId}`}>
+                    {r.receiptNumber}
+                  </Link>
+                ) : (
+                  <RetroReceiptButton enrollmentId={r.enrollmentId} day={r.day} receiptType={r.receiptType} />
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

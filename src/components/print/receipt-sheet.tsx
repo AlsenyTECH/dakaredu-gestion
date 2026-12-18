@@ -77,7 +77,7 @@ export function ReceiptSheet({
       {!isScolarite && <div className="a4-date a4-date--other">{snapshot.dateHeaderText}</div>}
       {snapshot.retro && (
         <div className={isScolarite ? "a4-retro a4-retro--scol" : "a4-retro a4-retro--other"}>
-          <b>Reçu de remplacement</b>
+          <b>DUPLICATA</b> (reçu de remplacement)
           <br />
           Paiement du {snapshot.retro.paymentDateText}, antérieur à l&apos;application
           <br />

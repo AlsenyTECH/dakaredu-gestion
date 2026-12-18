@@ -33,7 +33,7 @@ export function RetroReceiptButton({
   return (
     <>
       <button type="button" className="btn btn-sm" onClick={establish} disabled={busy}>
-        {busy ? "Établissement…" : "Établir le reçu"}
+        {busy ? "Établissement…" : "Établir le duplicata"}
       </button>
       {error && (
         <span className="error-text small" role="alert" style={{ display: "block" }}>

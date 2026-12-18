@@ -251,8 +251,8 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                 Paiements antérieurs à l&apos;application
               </h2>
               <p className="small muted" style={{ margin: "0 0 0.75rem" }}>
-                Versements repris de la fiche Excel. En cas de reçu papier perdu, établissez un reçu de remplacement
-                (série A, daté du jour du versement).
+                Versements repris de la fiche Excel. Si le reçu papier est perdu, établissez un duplicata (série A,
+                daté du jour du versement).
               </p>
               <div className="table-wrap">
                 <table className="table">

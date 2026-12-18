@@ -245,3 +245,118 @@ export async function establishRetroReceipt(
   });
   return receipt;
 }
+
+export interface RetroSearchRow extends RetroEvent {
+  enrollmentId: string;
+  firstName: string;
+  lastName: string;
+  className: string;
+  receiptId?: string;
+  receiptNumber?: string;
+}
+
+/**
+ * Paiements antérieurs de tous les élèves, pour la page Reçus : recherche par nom (chaque mot dans
+ * le prénom ou le nom) et par jour, du plus récent au plus ancien.
+ */
+export async function searchRetroEvents(opts: {
+  words?: string[];
+  day?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ total: number; rows: RetroSearchRow[] }> {
+  const words = (opts.words ?? []).filter(Boolean);
+  const page = Math.max(1, opts.page ?? 1);
+  const pageSize = opts.pageSize ?? 50;
+  const dayRange = opts.day
+    ? (() => {
+        const start = new Date(`${opts.day}T00:00:00Z`);
+        const end = new Date(start);
+        end.setUTCDate(end.getUTCDate() + 1);
+        return { gte: start, lt: end };
+      })()
+    : undefined;
+
+  const allocs = await prisma.paymentAllocation.findMany({
+    where: {
+      payment: { status: "VALIDE", paymentMethod: "REPRISE_EXCEL" },
+      ...(dayRange ? { effectiveDate: dayRange } : {}),
+      feeSchedule: {
+        enrollment: {
+          AND: words.map((w) => ({
+            student: {
+              OR: [
+                { firstName: { contains: w, mode: "insensitive" as const } },
+                { lastName: { contains: w, mode: "insensitive" as const } },
+              ],
+            },
+          })),
+        },
+      },
+    },
+    select: {
+      amount: true,
+      effectiveDate: true,
+      paymentId: true,
+      feeSchedule: {
+        select: {
+          category: true,
+          periodLabel: true,
+          sortOrder: true,
+          enrollmentId: true,
+          enrollment: {
+            select: { student: { select: { firstName: true, lastName: true } }, classRoom: { select: { name: true } } },
+          },
+        },
+      },
+    },
+    orderBy: [{ effectiveDate: "asc" }, { feeSchedule: { sortOrder: "asc" } }],
+  });
+
+  // Regroupement par élève, puis par jour et type de reçu
+  const byEnrollment = new Map<string, typeof allocs>();
+  for (const a of allocs) {
+    const list = byEnrollment.get(a.feeSchedule.enrollmentId) ?? [];
+    list.push(a);
+    byEnrollment.set(a.feeSchedule.enrollmentId, list);
+  }
+  const existing = await prisma.receipt.findMany({
+    where: { enrollmentId: { in: [...byEnrollment.keys()] }, receiptNumber: { startsWith: "A-" } },
+    select: { id: true, receiptNumber: true, receiptType: true, issuedAt: true, enrollmentId: true },
+  });
+  const existingKey = new Map(existing.map((r) => [`${r.enrollmentId}|${dayOf(r.issuedAt)}|${r.receiptType}`, r]));
+
+  const rows: RetroSearchRow[] = [];
+  for (const [enrollmentId, list] of byEnrollment) {
+    const info = list[0].feeSchedule.enrollment;
+    const events = groupRetroEvents(
+      list.map((a) => ({
+        day: dayOf(a.effectiveDate),
+        receiptType: a.feeSchedule.category === "TRANSPORT" ? "TRANSPORT" : "SCOLARITE",
+        amount: a.amount,
+        label: a.feeSchedule.periodLabel,
+        paymentId: a.paymentId,
+      }))
+    );
+    for (const e of events) {
+      const r = existingKey.get(`${enrollmentId}|${e.day}|${e.receiptType}`);
+      rows.push({
+        ...e,
+        enrollmentId,
+        firstName: info.student.firstName,
+        lastName: info.student.lastName,
+        className: info.classRoom.name,
+        receiptId: r?.id,
+        receiptNumber: r?.receiptNumber,
+      });
+    }
+  }
+  const typeOrder = (t: RetroReceiptType) => (t === "SCOLARITE" ? 0 : 1);
+  rows.sort(
+    (x, y) =>
+      y.day.localeCompare(x.day) ||
+      `${x.lastName} ${x.firstName}`.localeCompare(`${y.lastName} ${y.firstName}`, "fr") ||
+      typeOrder(x.receiptType) - typeOrder(y.receiptType)
+  );
+  return { total: rows.length, rows: rows.slice((page - 1) * pageSize, page * pageSize) };
+}
