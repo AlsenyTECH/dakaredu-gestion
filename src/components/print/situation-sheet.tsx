@@ -8,6 +8,7 @@ import {
   type StudentSituation,
 } from "@/lib/domain/situation";
 import { STATUS_TEXT, recoveryRate } from "@/lib/excel/export-situation";
+import { unpaidMonthsText, type UnpaidReport } from "@/lib/domain/unpaid";
 
 const amount = (n: number) => formatAmountPlain(n);
 const blank = (n: number) => (n ? formatAmountPlain(n) : "");
@@ -18,7 +19,17 @@ function dmy(day: string) {
   return `${d}/${m}/${y}`;
 }
 
-function Header({ schoolYearLabel, today, landscape }: { schoolYearLabel: string; today: string; landscape?: boolean }) {
+function Header({
+  schoolYearLabel,
+  today,
+  landscape,
+  title = "SITUATION DE SCOLARITÉ",
+}: {
+  schoolYearLabel: string;
+  today: string;
+  landscape?: boolean;
+  title?: string;
+}) {
   return (
     <>
       <header className="sit-head">
@@ -26,7 +37,7 @@ function Header({ schoolYearLabel, today, landscape }: { schoolYearLabel: string
         <div className="sit-year">Année scolaire {schoolYearLabel.replace("-", "/")}</div>
       </header>
       <h1 className="sit-title" style={landscape ? { marginTop: "4mm" } : undefined}>
-        <span>SITUATION DE SCOLARITÉ</span>
+        <span>{title}</span>
         <span>au {dmy(today)}</span>
       </h1>
     </>
@@ -279,6 +290,80 @@ export function SchoolSituationSheet({ situation: s, today }: { situation: Schoo
       <Summary totals={s.totals} today={today} />
       <footer className="sit-foot">
         <p>Fait à Dakar, le {dmy(today)}</p>
+        <p className="sit-sign">LE COMPTABLE</p>
+      </footer>
+    </article>
+  );
+}
+
+/** Impayés à date (frais généraux et mensualités), classe par classe : seuls les élèves qui doivent. */
+export function UnpaidSheet({ report: r, oneClass }: { report: UnpaidReport; oneClass: boolean }) {
+  const day = r.day;
+  return (
+    <article className="sit-sheet">
+      <Header schoolYearLabel={r.schoolYearLabel} today={day} title="IMPAYÉS DE SCOLARITÉ" />
+      <dl className="sit-subject">
+        <dt>Portée</dt>
+        <dd>
+          {oneClass && r.classes[0] ? `Classe ${r.classes[0].className}` : "Toute l'école"} · {r.count} élève
+          {r.count > 1 ? "s" : ""} en retard sur {r.effectif}
+        </dd>
+      </dl>
+      {r.count === 0 ? (
+        <p>Aucun impayé de scolarité au {dmy(day)}.</p>
+      ) : (
+        <table className="sit-table">
+          <thead>
+            <tr>
+              <th>N°</th>
+              <th>Prénom et nom</th>
+              <th>Mois impayés</th>
+              <th>Montant dû</th>
+            </tr>
+          </thead>
+          {r.classes
+            .filter((c) => c.students.length > 0)
+            .map((c) => (
+              <tbody key={c.classRoomId}>
+                {!oneClass && (
+                  <tr className="sit-group">
+                    <td colSpan={4}>
+                      {c.className} · {c.students.length} élève{c.students.length > 1 ? "s" : ""} sur {c.effectif}
+                    </td>
+                  </tr>
+                )}
+                {c.students.map((s) => (
+                  <tr key={s.enrollmentId}>
+                    <td className="c">{s.orderNumber ?? ""}</td>
+                    <td className="sit-name">
+                      {s.firstName} {s.lastName}
+                    </td>
+                    <td>{unpaidMonthsText(s.items)}</td>
+                    <td className="r">{amount(s.total)}</td>
+                  </tr>
+                ))}
+                {!oneClass && (
+                  <tr className="sit-subtotal">
+                    <td colSpan={3}>Total {c.className}</td>
+                    <td className="r">{amount(c.total)}</td>
+                  </tr>
+                )}
+              </tbody>
+            ))}
+          <tfoot>
+            <tr>
+              <td colSpan={3}>TOTAL DES IMPAYÉS</td>
+              <td className="r">{amount(r.total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      )}
+      <p className="sit-legend">
+        Frais généraux et mensualités arrivés au {dmy(day)} (un mois est dû dès le 1er), transport non compris. Entre
+        parenthèses : ce qui reste sur un mois en partie réglé.
+      </p>
+      <footer className="sit-foot">
+        <p>Fait à Dakar, le {dmy(day)}</p>
         <p className="sit-sign">LE COMPTABLE</p>
       </footer>
     </article>

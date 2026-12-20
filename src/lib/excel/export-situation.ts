@@ -7,6 +7,7 @@ import {
   type SituationTotals,
   type StudentSituation,
 } from "../domain/situation";
+import { unpaidMonthsText, type UnpaidReport } from "../domain/unpaid";
 
 const THIN = { style: "thin" as const, color: { argb: "FF000000" } };
 const BORDERS = { top: THIN, left: THIN, bottom: THIN, right: THIN };
@@ -190,3 +191,51 @@ export async function situationWorkbookBuffer(input: SituationExport): Promise<B
 }
 
 export { rate as recoveryRate };
+
+/** « IMPAYES SCOLARITE Classe 5eme AU 20 DEC 2026.xlsx » */
+export function unpaidFileName(subject: string, day: string) {
+  return situationFileName(subject, day).replace(/^SITUATION SCOLARITE /, "IMPAYES SCOLARITE ");
+}
+
+/** Impayés à date : une ligne par élève en retard, classe par classe, avec sous-totaux et total. */
+export async function generateUnpaidWorkbook(report: UnpaidReport, oneClass: boolean): Promise<ExcelJS.Workbook> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "DakarEDU";
+  const ws = wb.addWorksheet("Impayés");
+  ws.columns = [{ width: 6 }, { width: 32 }, { width: 14 }, { width: 46 }, { width: 14 }];
+  ws.pageSetup = { orientation: "portrait", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  const scope = oneClass && report.classes[0] ? `Classe ${report.classes[0].className}` : "Toute l'école";
+  title(ws, 5, [
+    `IMPAYES DE SCOLARITE AU ${dmy(report.day)}`,
+    `Année scolaire ${report.schoolYearLabel.replace("-", "/")} · ${scope} · ${report.count} élève(s) en retard sur ${report.effectif}`,
+  ]);
+  let r = 4;
+  ["N°", "PRENOM ET NOM", "CLASSE", "MOIS IMPAYES", "MONTANT DU"].forEach((h, i) => put(ws, r, i + 1, h, { bold: true, center: true }));
+  r++;
+  const firstData = r;
+  for (const c of report.classes) {
+    if (c.students.length === 0) continue;
+    for (const s of c.students) {
+      put(ws, r, 1, s.orderNumber ?? "", { center: true });
+      put(ws, r, 2, `${s.firstName} ${s.lastName}`);
+      put(ws, r, 3, c.className);
+      put(ws, r, 4, unpaidMonthsText(s.items));
+      put(ws, r, 5, s.total, { amount: true });
+      r++;
+    }
+    if (!oneClass) {
+      ws.mergeCells(r, 1, r, 4);
+      put(ws, r, 1, `Total ${c.className} (${c.students.length} élève${c.students.length > 1 ? "s" : ""})`, { bold: true });
+      put(ws, r, 5, c.total, { bold: true, amount: true });
+      r++;
+    }
+  }
+  ws.mergeCells(r, 1, r, 4);
+  put(ws, r, 1, "TOTAL DES IMPAYES", { bold: true });
+  put(ws, r, 5, report.total, { bold: true, amount: true });
+  if (r === firstData) ws.getRow(r).getCell(1).value = "TOTAL DES IMPAYES (aucun impayé)";
+  r += 2;
+  ws.getCell(r, 1).value = "Frais généraux et mensualités arrivés à la date (un mois est dû dès le 1er), transport non compris.";
+  ws.getCell(r, 1).font = { ...FONT, italic: true, size: 9 };
+  return wb;
+}

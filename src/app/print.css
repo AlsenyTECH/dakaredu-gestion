@@ -694,6 +694,16 @@ td.bl-val-big.bl-e {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+/* Impayés : ligne de classe et sous-total */
+.sit-table tr.sit-group td {
+  font-weight: 700;
+  background: #eef1f6;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sit-table tr.sit-subtotal td {
+  font-weight: 700;
+}
 .sit-foot {
   display: flex;
   justify-content: space-between;
